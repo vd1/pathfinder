@@ -7,6 +7,7 @@ from __future__ import annotations
 import calendar, json, os, time
 from collections import Counter
 from pathlib import Path
+from . import build as build_stage
 from . import actionability, budget, admission, corpus, edit, events, paper, presentation, reopen, research, transport
 
 ACTIVE_SECONDS = 600                       # an event this recent means the campaign is active
@@ -357,7 +358,8 @@ def build(campaign) -> dict:
             stages["paper"][p_s.get("status")] += 1
         elif r_s.get("status") == "DRAFT" and e_s.get("status") == "done":
             stages["paper"]["queued"] += 1
-        for status_doc in (r_s, e_s, p_s):
+        b_s = build_stage.status(campaign, unit) if (d / "build" / "build.json").exists() else {}
+        for status_doc in (r_s, e_s, p_s, b_s):
             if status_doc.get("status") in ("BLOCKED", "blocked"):
                 blocks.setdefault(_block_key(status_doc), []).append(unit)
         controller = _controller(r_s, e_s, p_s, active, set(runner_info["active_pairs"]), runner_alive, unit)
@@ -381,6 +383,7 @@ def build(campaign) -> dict:
                       "assessment": {"status": p_s.get("status"), "reason": p_s.get("reason")},
                       **({"presentation": {k: pr_s.get(k) for k in ("state", "stage", "cycles", "reason", "findings")}}
                          if (pr_s := presentation.state(campaign, unit)).get("state") != "none" else {}),
+                      **({"build": {k: b_s.get(k) for k in ("status", "step", "round", "reason")}} if b_s else {}),
                       **({"actionability": {k: a_s.get(k) for k in ("status", "decision", "reason")}}
                          if (a_s := actionability.status(campaign, unit)).get("status") != "none" else {}),
                       **({"reopened": [{k: r.get(k) for k in ("n", "at", "grant", "reason")} for r in rec],

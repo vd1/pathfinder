@@ -147,15 +147,23 @@ acceptance is its own decision; the stage's `accepted` is not required to be the
 - A correct backtest that lost returns `passed: false` with `final: true`.
 - The declared product files include the feed declaration as well as the code.
 
-## Size and order of work
+## State of the work on 1 December 2026
 
-A minor release. Proposed order, each step with its tests first:
+Done, with tests (`tests/test_build_check.py`, `tests/test_build_stage.py`, `tests/test_build_reports.py`):
+candidate hashing, the `build_check` extension point and `checks.jsonl`; the brief and its review; the round
+loop with the gate, the final result, statuses, stop and resume; routes that follow the research roles;
+budgeted prompts; restoring what the stage must not change; the consumer after acceptance; grants; the state
+document, `reconcile`, `playbook` and the `pathfinder build` command; the README section. Provenance needed no
+code: the `build` section, the prompts and the extension's files are already among the compared components.
 
-1. Candidate hashing, the `build_check` extension point and `checks.jsonl`.
-2. The round loop with the gate, statuses, stop and resume.
-3. The brief and its review.
-4. Context budgets and projection of the stage's history.
-5. Records and reports: receipts, events, protocol section, `playbook`, `reconcile`, operator page.
-6. Provenance components and grants.
-7. A feature file in `features/`, and statarb's contract test extended to cover a gated acceptance, an
-   overridden acceptance and a final result.
+Departures from the design above:
+
+- The protocol section is left as it is. It ends the edited note and the paper, and the note is finished
+  before the stage starts; adding to it afterwards would change a note the consumer identifies by its hash.
+  The stage's record is `build.json`, `verdicts.json` and `checks.jsonl`.
+- A verifier's paid reply is not kept across a stop before its repair turn. A stop at that point pays for
+  the verdict again.
+- A product lacking a declared file uses its round without a check, and the proposer is told what is missing.
+
+Not done: the stage on the operator page, a feature file in `features/`, and statarb's contract test, which
+waits for statarb's check and prompts.

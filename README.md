@@ -421,6 +421,64 @@ of downloading separate copies into their own folders.
 - Tests run with `PATHFINDER_OFFLINE=1`: the cache answers, nothing is
   downloaded.
 
+### The build stage
+
+A deployment whose product is more than a note (statarb's is a trading rule)
+can have the research agents build it, after edit, on the same thread. The
+stage is off unless `campaign.json` has both of these:
+
+```json
+"build": {"product": ["rule.py", "feeds/*.json"], "rounds": 3,
+          "description": "a paper-trading rule in the deployment's format"},
+"extensions": {"path": "deploy", "build_check": "checks:run"}
+```
+
+It runs for a thread that ended DRAFT, once its note is edited:
+
+1. **Brief.** The consolidating role reads the ledger and the peers' folders
+   and writes `build/brief.md`: sources that worked and failed, parameters,
+   reusable scripts by path, dead ends. The verifier reviews it once and may
+   ask for one correction; a brief refused twice pauses the stage. The brief
+   is then frozen.
+2. **Rounds.** The proposer writes the product in `build/product/`. The
+   engine then runs the deployment's check on it, once per round, and the
+   verifier reads the product and the check's result and decides `ACCEPT`,
+   `ITERATE` (one action) or `PAUSE`. The verifier cannot run the check.
+3. **The gate.** The candidate is the set of files `product` declares, and its
+   hash covers exactly those. Each check result is a line of
+   `build/checks.jsonl` against that hash; the latest result for a hash
+   counts. An `ACCEPT` stands only when that result passed. Otherwise it is
+   recorded as overridden and taken as `ITERATE`, with the check's summary as
+   the action.
+
+The check is trusted deployment code, called as
+`build_check(campaign, unit, product_dir)`. It returns `{"passed": bool,
+"summary": str}` and optionally `"inputs"` (an object fixing what it ran
+against), `"details"` (a file inside `build/`) and `"final"`. A failure
+marked `final` pauses the stage without a verifier call: use it for a result
+further rounds must not try to remove, such as a backtest that ran correctly
+and lost. A pass is never final. A check that raises, returns anything else
+or changes the candidate blocks the stage and uses no round.
+
+`build/build.json` holds the status: `running`, `accepted`, `paused`,
+`blocked` or `stopped`. `ITERATE` with no round left pauses the stage;
+`pathfinder build UNIT --grant N --reason "..."` adds rounds.
+`pathfinder build UNIT` resumes a stopped stage or retries a blocked one at
+the step it reached, and the runner takes a stopped one up again by itself.
+The stage cannot change the research status, the note, the edit record, the
+frozen brief or its own record: each is restored after a model call that
+changed it, and `build.json` lists what was restored. The `consumer`
+extension runs after an acceptance, and not for a stage that ended otherwise.
+
+The roles are `build` (proposer), `build_verify` and `build_brief`, with the
+prompts `build.md`, `build_verify.md`, `build_brief.md` and
+`build_brief_review.md`, which a deployment is expected to replace or extend.
+Without routes of their own they follow `peer`, `verify` and `consolidate`.
+Their prompts are built from the brief, the note, the stage's rounds and the
+latest check, within `prompt_budgets`; the research ledger stays a file to
+search. Allowances: `build_seconds`, `build_verify_seconds`,
+`build_brief_seconds`.
+
 ### The presentation pass and the release
 
 Reviewers accept a paper for its science; whether a reader can use it is a
@@ -849,7 +907,7 @@ adjusts it only through:
   with an `https` link, or `{"text", "pdf"}` with a PDF's path (`{"text", "open"}` for an HTML page such as a dashboard), which the page
   opens in the operator's own viewer (as it does a unit's PDF). Every box on
   the page can be collapsed; the browser remembers which. `consumer` and `failure_rules` are
-  described above. Extension code is trusted; the engine validates what it
+  described above, and `build_check` under "The build stage". Extension code is trusted; the engine validates what it
   returns. Each deployment's modules need unique names.
 
 **Admission.** Every model call is admitted inside an engine-owned
@@ -953,7 +1011,8 @@ The prompts in `prompts/` are the place to tune behaviour: `scan.md`
 (the two-axis judge), `peer.md` (the creative brief), `consolidate.md`,
 `verify.md`, `author.md`, `review.md`, `editor.md`, `supervisor.md`, and for
 the presentation pass `present.md`, `present-lookup.md`, `present-check.md`,
-`present-correct.md` and `present-claims.md`. An
+`present-correct.md` and `present-claims.md`, and for the build stage
+`build.md`, `build_verify.md`, `build_brief.md` and `build_brief_review.md`. An
 installed engine carries them inside the package. A campaign adjusts them
 one file at a time: for role R, the campaign's `prompts/R.md` replaces the
 engine's prompt, `prompts/R.append.md` is appended to whichever prompt

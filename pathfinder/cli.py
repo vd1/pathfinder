@@ -107,6 +107,10 @@ def main(argv=None):
     e = sub.add_parser("edit", help="after a terminal verdict: rewrite the note as a readable short paper with references")
     e.add_argument("pair", nargs="?", help="default: every terminal thread without an edited note")
     e.add_argument("--recheck", action="store_true", help="run the edited note's reference checks again, no model call")
+    bd = sub.add_parser("build", help="run or resume a unit's build stage (a blocked one included), or grant it further rounds")
+    bd.add_argument("pair")
+    bd.add_argument("--grant", type=int, metavar="ROUNDS", help="add rounds to a stage paused on exhausted rounds")
+    bd.add_argument("--reason", help="why the operator grants them, kept in the stage's record")
     xp = sub.add_parser("export", help="write a self-contained snapshot of the monitor page and every thread's documents")
     xp.add_argument("dir"); xp.add_argument("--with-sources", action="store_true", help="include the copied arXiv sources under inputs/")
     xp.add_argument("--zip", action="store_true", help="also zip the directory")
@@ -406,6 +410,18 @@ def _dispatch(ns, c):
                 print(f"{pid}: {edit.run(c, pid, stop=lambda: runner.stopped(c))}")
             except transport.TransportFailed:
                 print(f"{pid}: transport failure; run again later")
+    elif ns.cmd == "build":
+        from . import build
+        if ns.grant is not None:
+            try:
+                build.grant(c, ns.pair, ns.grant, ns.reason or "")
+            except ValueError as error:
+                raise SystemExit(str(error))
+        with runner.Lock(c.thread_dir(ns.pair)):
+            try:
+                print(f"{ns.pair}: {build.run(c, ns.pair, stop=lambda: runner.stopped(c))}")
+            except transport.TransportFailed:
+                print(f"{ns.pair}: transport failure; run again later")
     elif ns.cmd == "export":
         print(monitor.export(c, Path(ns.dir), ns.with_sources, ns.zip))
     elif ns.cmd == "restyle":

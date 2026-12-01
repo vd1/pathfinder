@@ -160,6 +160,12 @@ def _later_stage(campaign, pair_id, s) -> str:
     if e.get("status") == "blocked":
         return f"nothing: edit blocked: {e.get('reason') or 'no reason recorded'}"
     if s.get("status") == "DRAFT" and e.get("status") == "done":
+        from . import build
+        b = build.status(campaign, pair_id) if build.enabled(campaign) else {}
+        if b.get("status") == "stopped":
+            return "run build"                        # the stage resumes at the step it reached
+        if b.get("status") in ("blocked", "paused"):
+            return f"nothing: build {b['status']}: {b.get('reason') or 'no reason recorded'}"
         ps = paper.status(campaign, pair_id); p = ps.get("status")
         if p == "stopped" or (p == "blocked" and (ps.get("failure") or {}).get("class") == "contract"):
             return "run paper"                        # a stopped step, or a review reply that broke its contract
@@ -225,11 +231,11 @@ def _apply(campaign, pair_id: str, resume: bool = True) -> str:
         return info["action"]
     if resume and not runner.guard_ok(campaign, inflight=1):
         return "nothing: budget guard refused (stop marker written)"
-    if info["action"] in ("run edit", "run paper") and not resume:
+    if info["action"] in ("run edit", "run paper", "run build") and not resume:
         return f"repaired: {info['action']} needs no repair; resume through the deployment's command"
-    if info["action"] in ("run edit", "run paper"):
-        from . import edit, paper
-        module = edit if info["action"] == "run edit" else paper
+    if info["action"] in ("run edit", "run paper", "run build"):
+        from . import build, edit, paper
+        module = {"run edit": edit, "run paper": paper, "run build": build}[info["action"]]
         with runner.Lock(campaign.thread_dir(pair_id)):
             _record(module, campaign, pair_id, info["action"])
             return module.run(campaign, pair_id, stop=lambda: runner.stopped(campaign))

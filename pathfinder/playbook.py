@@ -103,6 +103,13 @@ def next_actions(campaign) -> list[dict]:
         elif family.startswith("nothing: edit blocked"):
             out.append({"owner": "operator", "action": f"{pair}: decide on the edit",
                         "why": action.removeprefix("nothing: "), "command": None})
+        elif family.startswith("nothing: build blocked"):
+            out.append({"owner": "operator", "action": f"{pair}: its build stage is blocked",
+                        "why": action.removeprefix("nothing: ") + ". Once the cause is removed, the command runs the stage again from the step it reached.",
+                        "command": _cmd(campaign, "build", pair)})
+        elif family.startswith("nothing: build paused"):
+            out.append({"owner": "operator", "action": f"{pair}: decide on the build",
+                        "why": action.removeprefix("nothing: "), "command": None})
         elif family == "nothing: paper needs the operator":
             out.append({"owner": "operator", "action": f"{pair}: decide on the paper",
                         "why": f"paper {unit['assessment']['status']}: {unit['assessment']['reason']}", "command": None})

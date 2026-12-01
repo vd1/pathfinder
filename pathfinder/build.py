@@ -182,6 +182,24 @@ def pending(campaign, unit: str) -> bool:
     return _eligible(campaign, unit) and status(campaign, unit).get("status") not in DONE | {"blocked"}
 
 
+def grant(campaign, unit: str, more: int, reason: str) -> dict:
+    """The operator's grant of further rounds to a stage that ran out of them, with its reason kept in the
+    stage's record. Nothing else is reopened this way: a verifier's pause and a final check result stand."""
+    from .thread import _now
+    s = status(campaign, unit)
+    if s.get("status") != "paused" or not str(s.get("reason") or "").startswith("rounds exhausted"):
+        raise ValueError(f"{unit}: a grant adds rounds to a build stage paused on exhausted rounds; this one is "
+                         f"{s.get('status')}" + (f" ({s['reason']})" if s.get("reason") else ""))
+    if int(more) < 1:
+        raise ValueError("a grant adds at least one round")
+    if not str(reason or "").strip():
+        raise ValueError("a grant needs its reason")
+    history = list(s.get("history") or []) + [{"at": _now(), "rounds": int(more), "reason": reason.strip(),
+                                               "from_reason": s.get("reason")}]
+    return _set(campaign, unit, status="stopped", step="propose", round=s["round"] + 1, checked_sha256=None,
+                grant=int(s.get("grant") or 0) + int(more), reason=f"granted {int(more)} more round(s)", history=history)
+
+
 def _guarded(campaign, unit: str, frozen_brief: bool) -> dict:
     d = campaign.thread_dir(unit)
     names = ["status.json", "edited/edit.json", "edited/note.tex", "build/build.json", "build/checks.jsonl",
