@@ -54,3 +54,10 @@ reads = "recorded"   # the contract reads the record through git archive at this
 clean_paths = ["canon/campaign.json", "canon/prompts", "canon/engine-ref", "canon/import_campaign2.py"]   # the contracts read canon/ as committed; a live run changes the rest
 contract = ["tests/test_deployments.py::test_agqsl_canon_replays_on_the_candidate_engine", "tests/test_deployments.py::test_an_imported_agqsl_pair_researches_and_edits_on_the_candidate_engine"]
 notes = "Campaign repository: canon/ is a canonical campaign on a frozen engine-v1.4.7 (canon/engine-ref): five pairs continued from phase_e_prime (two papers accepted, three paused) and the second campaign's open triplets imported by canon/import_campaign2.py in Phase D grade order (WIN, HOLD, PARK; DROP never), first batch Q6P6 to Q25P25. The contract replays the record read-only, checks that its prompt overlays compose, and runs one imported pair through research and editing on the stub backend."
+
+[deployments.qaf]
+status = "not-yet-supported"
+checkout = "../qaf"
+revision = "3f6cb74e5abd5bb4bc58627a708ace7de9af011f"
+contract = ""
+notes = "Private campaign repository, in the inventory since 1 December 2026: one campaign that scans 22 finance use cases, held as local records, against the 42 cards of the Atlas of quantum algorithmic primitives (v0.4), 924 pairs, on engine-v1.19.2 frozen into its campaign folder with pathfinder freeze. Scan only so far; the cut and the research budget are not decided. Not supported because it has no contract test: its use case text is confidential, so a contract needs invented fixtures of the same shape (local-record corpora on both sides, a changed corpus accepted with --accept-change) before it can enter the gate."
