@@ -87,34 +87,45 @@ description that breaks this rule.
 
 \subsection{Corpora}
 
-A declaration gives a name, the type of an item, the source, how an item is
-rendered for a scan, and who may see it.
+A declaration gives a name and the type of an item, then one fact per line.
 
 \begin{verbatim}
 corpora
-  NAME : item type = source      kind     render = ...     visibility
+  NAME : item type
+    from      where the items come from
+    grows by  what adds items while the deployment runs
+    read as   the text that stands for an item in a scan
+    private
 \end{verbatim}
 
-A corpus has one of four kinds.
+Only the first two lines are required.
 \begin{description}[leftmargin=2.2cm,style=nextline]
-\item[fixed] Given once: a list of problems, a set of cards.
-\item[collected] Found by a search that the pipeline specifies.
-\item[open] A stream that grows while the deployment runs.
-\item[derived] Built from outputs of an earlier step: selected pairs, notes.
+\item[from]
+The origin: a given list, a search that the pipeline specifies, or the
+output of an earlier step, such as selected edges or notes.
+\item[grows by]
+A corpus is frozen unless this line is present. The line names what feeds
+it, so the loops of a deployment can be read from its declarations.
+\item[read as]
+A scan does not read an item whole. It is handed a text for each end of an
+edge: the abstract of a paper, its full text, a summary of a card. This line
+says which. A paper is read as its abstract unless stated.
+\item[private]
+A corpus is public unless stated.
 \end{description}
 
-We declare the kind and the type, and not the size. The size of a collected
-or derived corpus is known only after a cut.
+We do not declare sizes. The size of a collected or derived corpus is known
+only after a cut.
 
 Three rules follow from the declarations.
 \begin{enumerate}
 \item \textbf{Edges are typed.} If \texttt{Sel : edge(U, A)} then an edge of
 \texttt{Sel x F} joins three things. A runner can refuse a step whose corpus
 is not yet filled.
-\item \textbf{A derived corpus states its rendering.} What the next scan
-sees of a pair or a note is a choice, and it decides the result.
-\item \textbf{Visibility propagates.} Anything derived from a private corpus
-is private. A runner can refuse to write it to a public place.
+\item \textbf{A corpus made of outputs says how it is read.} What the next
+scan sees of an edge or a note is a choice, and it decides the result.
+\item \textbf{Privacy propagates.} Anything made from a private corpus is
+private. A runner can refuse to write it to a public place.
 \end{enumerate}
 
 \subsection{Questions}
@@ -260,11 +271,20 @@ wrong. Counts are those of the table.
 
 \subsection{Engine deployments}
 
+\paragraph{agQSL, Pathfinder v3.}
+The first Pathfinder, built before the canonical engine. It asked whether a
+quantum software method described in one paper could be applied to a
+workload described in a vendor's paper, and how interesting the result would
+be from each side. It read 88 method papers against 124 vendor papers and
+graded the proposals it developed.
+
 \begin{verbatim}
 # agQSL, Pathfinder v3 (before the canonical engine)
 corpora
-  Q : QSL paper     = select(88, from inventory(155))    fixed
-  P : vendor paper  = 124 papers                         fixed
+  Q : QSL paper
+    from  88 papers selected from an inventory of 155
+  P : vendor paper
+    from  124 vendor papers
 questions
   Apply : (Q, P)  "Can method q be applied to workload p, how, and to
                    what effect?"
@@ -274,6 +294,12 @@ graph
 pipeline
   grade(G, Apply) -> WIN | HOLD | PARK | DROP
 \end{verbatim}
+
+\paragraph{agQSL canon.}
+The second life of the v3 results, on the canonical engine. It takes pairs
+that were already chosen and asks what the best contribution is that the two
+sources support by themselves, with no search. The good ones are carried to
+a paper read by two reviewers.
 
 \begin{verbatim}
 # agQSL canon
@@ -288,11 +314,19 @@ pipeline
   paper(DRAFT); review(2 reviewers); actionability
 \end{verbatim}
 
+\paragraph{10x10 pilot.}
+The engine's own test bed. Ten papers on mechanism design meet ten on
+agentic cooperation, to see whether two papers from neighbouring fields have
+a publishable connexion. It also served for controlled experiments: feeding
+generated papers back as inputs, and extending accepted ones.
+
 \begin{verbatim}
 # 10x10 pilot
 corpora
-  Q : paper = arxiv("mechanism design", 10)              fixed
-  P : paper = arxiv("agentic cooperation", 10)           fixed
+  Q : paper
+    from  arxiv("mechanism design"), 10 papers
+  P : paper
+    from  arxiv("agentic cooperation"), 10 papers
 questions
   Connexion : (Q, P)  "Do these two papers have a publishable connexion?"
 graph
@@ -304,11 +338,19 @@ pipeline
   experiment: extend(accepted) -> second generation
 \end{verbatim}
 
+\paragraph{julien-2.}
+A deployment for a computational chemist. It asks which quantum-computing
+methods could help with which biomolecular problems, and what inputs would
+make that help actionable. Both corpora were curated by hand from 173
+records.
+
 \begin{verbatim}
 # julien-2
 corpora
-  Q : biomolecular problem = curate(12, from 173 records)  fixed
-  P : quantum method       = curate(16, from 173 records)  fixed
+  Q : biomolecular problem
+    from  12 problems curated from 173 records
+  P : quantum method
+    from  16 methods curated from the same records
 questions
   Help : (Q, P)  "Can method p help with problem q?"
                  interest: names the inputs that would make it actionable
@@ -320,13 +362,27 @@ pipeline
   edit; actionability; release(bundle)
 \end{verbatim}
 
+\paragraph{statarb drip.}
+A machine that runs every day for a trading desk. It reads new quantitative
+finance papers against the house's strategy cards. It asks whether a paper
+improves or challenges a strategy, or suggests a new one that can be traded
+with accessible data. A finished investigation ends in code, a backtest and,
+when it passes review, paper trading. Its results return as new cards and
+new leads.
+
 \begin{verbatim}
 # statarb drip
 corpora
-  H     : strategy card  = house(8 cards + documents)    fixed, extended
-  Queue : paper          = stream(arxiv q-fin)           open
-  Notes : note(paper, card) = research(...)              derived
-  Leads : paper | search = leads(Notes)                  derived
+  H : strategy card
+    from      the house: 8 cards and their documents
+    grows by  cards(Notes)
+  Queue : paper
+    from      arxiv q-fin
+    grows by  the daily feed, resolve(Leads)
+  Notes : note(paper, card)
+    from      research
+  Leads : paper | search
+    from      leads(Notes)
 questions
   Trade : (paper, card)  "Does this paper improve or challenge this
                           strategy, or suggest a new one beside it?"
@@ -346,11 +402,21 @@ pipeline
     H += cards(Notes)                    # one card per finished investigation
 \end{verbatim}
 
+\paragraph{proofTree.}
+A machine for understanding one proof. The proof is fixed and divided into
+goals, and the question is whether a published paper explains a given step.
+Links between goals and papers are nominated and not enumerated. Research on
+one link suggests further papers, goals and links.
+
 \begin{verbatim}
 # proofTree
 corpora
-  B : goal  = goals(fixed proof)                         fixed, extended
-  P : paper = candidates(36 | 147)                       fixed, extended
+  B : goal
+    from      the goals of one fixed proof
+    grows by  goals discovered in research
+  P : paper
+    from      candidate papers (36 in one campaign, 147 in another)
+    grows by  search(reading of the notes)
 questions
   Explain : (B, P)  "Can published paper p explain step b of the proof?"
 graph
@@ -359,16 +425,21 @@ pipeline
   repeat:
     scan(L, Explain); cut
     research(goal, paper) -> account + verdict
-    P += search(reading of the notes)
-    B += goals discovered
     L += links nominated in the notes
   synthesis(accounts)
 \end{verbatim}
 
+\paragraph{nobel.}
+A search for new quantum algorithms. Papers of the Quantum Algorithm Zoo are
+crossed with each other, to ask whether a new or improved algorithm sits
+where two of them meet. Promising notes are rated blind and written up as
+papers.
+
 \begin{verbatim}
 # nobel
 corpora
-  Z : algorithm paper = top(100, Zoo 474) + 30 manuscripts   fixed
+  Z : algorithm paper
+    from  the top 100 of the Zoo's 474 papers, and 30 manuscripts
 questions
   Cross : (Z, Z)  "Is there a new or improved quantum algorithm at the
                    crossing of these two papers?"
@@ -382,11 +453,20 @@ pipeline
   catalogue(rated 7 or more)
 \end{verbatim}
 
+\paragraph{qap-atlas.}
+A machine that works on the Atlas of quantum algorithmic primitives itself.
+It asks whether two primitives compose, and whether the composition gives a
+new algorithm or a new primitive. It runs in small pilots of six sampled
+pairs, and its proposals go to the Atlas's human editor.
+
 \begin{verbatim}
 # qap-atlas
 corpora
-  A          : primitive  = 42 cards                     fixed
-  Precedents : edge(A, A) = found in research            derived
+  A : primitive
+    from      the 42 Atlas cards
+  Precedents : edge(A, A)
+    from      research
+    grows by  precedents found in each pilot
 questions
   Compose : (A, A)  "Do these two primitives compose?"
                     interest: gives a new algorithm or a new primitive
@@ -400,11 +480,19 @@ pipeline
   catalogue(rated 6 or more); model(pair scores)
 \end{verbatim}
 
+\paragraph{qaf, first pilot.}
+A proposed pilot on quantum applications in finance. One finance paper is
+decomposed into its calculations, and each calculation is put against the
+Atlas cards, to ask where a quantum primitive would be of real use. An
+external tool has triaged the pairs. The engine has not run.
+
 \begin{verbatim}
 # qaf, first pilot (not run)
 corpora
-  Q : calculation = decompose(one finance paper) -> 11   fixed
-  A : primitive   = 42 cards                             fixed
+  Q : calculation
+    from  decompose(one finance paper), 11 calculations
+  A : primitive
+    from  the 42 Atlas cards
 questions
   Useful : (Q, A)  "Would primitive a make quantum useful for
                     calculation q?"
@@ -416,17 +504,33 @@ pipeline
   A += gaps where the cards are silent                   # planned
 \end{verbatim}
 
+\paragraph{qaf, nested campaign.}
+A campaign on a list of finance use cases held privately. It first asks
+which primitives could do real work in each use case. The best matches then
+meet the published quantum finance literature, to see what the primitive
+adds to what was already done. The surviving notes then meet the published
+algorithms that could implement the improvement. This is the example that
+led to the language.
+
 \begin{verbatim}
 # qaf, nested campaign (first scan running on 1 December 2026)
 corpora
-  U     : use case      = 22 local records               fixed      private
-  A     : primitive     = 42 cards                       fixed      public
-  Zoo   : algorithm     = campaign(nobel).Z              fixed      public
-  F     : finance paper = collect(for U in Sel)          collected  public
-  Sel   : edge(U, A)    = cut(scan(G1, Fit))             derived    private
-          render = use case + primitive + connexion
-  Notes : note(Sel, F)  = research(G2, Adds)             derived    private
-          render = claim + verdict
+  U : use case
+    from     22 local records
+    private
+  A : primitive
+    from     the 42 Atlas cards
+    read as  name, contract and cost
+  Zoo : algorithm paper
+    from     the nobel campaign's corpus Z
+  F : finance paper
+    from     collect(papers on the use cases in Sel)
+  Sel : edge(U, A)
+    from     cut(scan(G1, Fit))
+    read as  use case + primitive + connexion
+  Notes : note(Sel, F)
+    from     research(G2, Adds)
+    read as  claim + verdict
 questions
   Fit  : (U, A)       "Could primitive a do real work in use case u, and
                        under what conditions on input and output?"
@@ -455,10 +559,17 @@ pipeline
 
 An intake layer has one-sided questions and therefore no graph.
 
+\paragraph{agQSL vendor side.}
+A record of which quantum vendor supports which application, and on what
+evidence. A scanner proposes findings and people promote them. It asks about
+one finding at a time.
+
 \begin{verbatim}
 # agQSL vendor side
 corpora
-  Candidates : finding = scanner(feeds)                  open
+  Candidates : finding
+    from      scanner(feeds)
+    grows by  each run of the scanner
 questions
   Supports : (finding)  "Which vendor supports which application, on what
                          evidence?"
@@ -468,10 +579,17 @@ pipeline
   matrices; dossiers
 \end{verbatim}
 
+\paragraph{qsens.}
+A daily technology watch. It decides whether an item from its feeds is in
+scope and whether its claim is grounded against the state of the art, and it
+produces a briefing.
+
 \begin{verbatim}
 # qsens
 corpora
-  Items : news item = stream(fixed feeds)                open
+  Items : news item
+    from      a fixed list of feeds
+    grows by  the daily run
 questions
   Scope    : (item)  "Is this item in scope?"
   Grounded : (item)  "Is its claim grounded against the state of the art?"
@@ -481,11 +599,18 @@ pipeline
     analyse(item, Grounded) -> briefing
 \end{verbatim}
 
+\paragraph{iqQSL.}
+A map of who funds quantum companies. It collects financing events and
+builds investor profiles and network maps from them.
+
 \begin{verbatim}
 # iqQSL
 corpora
-  Events    : financing event = scan(12 sources, 28 companies)   open
-  Investors : organisation    = promote(Events)                  derived
+  Events : financing event
+    from      scan(12 sources, 28 companies)
+    grows by  each scan
+  Investors : organisation
+    from      promote(Events)
 questions
   Funds : (event)  "Who funds this company, and who co-invests?"
 pipeline
@@ -533,8 +658,8 @@ The prompt asked of each pair and its rubric are longer, and are revised.
 descriptions above still say \texttt{cut} alone.
 \item \textbf{The research scheme.} Peers, the verifier's model family,
 rounds, repairs, and whether search is on.
-\item \textbf{Rendering.} Abstract or full text, and the form of a pair or a
-note once it is an item of a corpus.
+\item \textbf{How an item is read.} The declarations name the text. The
+function that produces it, and its length limit, are left out.
 \item \textbf{Money and machines.} Models, effort, seats, budgets, shared
 accounts.
 \item \textbf{Verdicts.} DRAFT and PAUSE, a rating of 7 or more, WIN and
@@ -614,7 +739,7 @@ belong to the deployment, as they do today.
 the run.
 \item \textbf{Every loop carries a budget.} A corpus fed by its own outputs
 can grow without bound.
-\item \textbf{Renderers are named functions.} They are tested like code.
+\item \textbf{Each \texttt{read as} is a named function.} It is tested like code.
 \end{enumerate}
 
 The nested qaf campaign is the natural first test: it is small, nested and
