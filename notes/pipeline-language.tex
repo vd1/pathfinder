@@ -1,0 +1,368 @@
+\documentclass[10pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=4pt}
+\frenchspacing
+
+\title{A description language for Pathfinder deployments}
+\author{Design note, first draft}
+\date{1 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We write every Pathfinder deployment in the same short abstract notation:
+corpora are declared first, then a pipeline consisting of a few verbs is
+described. Thirteen deployments fit in under ten lines each, and their
+differences show at a glance. We then say what the notation leaves out, and
+what it would take to execute a description, nested instances included.
+\end{abstract}
+
+\section{Why}
+
+A deployment is described today by a table row, a plan in prose and a
+campaign directory. None of the three shows the shape of the work: which
+sets are collided, where a person decides, what comes back as input.
+The engine runs one campaign. The work between campaigns, such as building a
+corpus from the outputs of an earlier scan, is done by hand by the operating
+agent.
+
+The notation below came out of planning a nested campaign, where the pairs
+selected by one scan become one side of the next. We wanted one page that a
+person can read and that an agent can carry out.
+
+\section{The language}
+
+\subsection{Objects}
+
+There are three kinds of object.
+\begin{itemize}
+\item A \textbf{corpus} is a set of items of one type: papers, problems,
+primitives, goals of a proof.
+\item \textbf{Pairs} are elements of a product of two corpora, ranked by a
+scan.
+\item \textbf{Notes} are the results of research on pairs. Each carries a
+verdict.
+\end{itemize}
+
+\subsection{Corpora are declared first}
+
+A declaration gives a name, the type of an item, the source, how an item is
+rendered for a scan, and who may see it.
+
+\begin{verbatim}
+corpora
+  NAME : item type = source      kind     render = ...     visibility
+\end{verbatim}
+
+A corpus has one of four kinds.
+\begin{description}[leftmargin=2.2cm,style=nextline]
+\item[fixed] Given once: a list of problems, a set of cards.
+\item[collected] Found by a search that the pipeline specifies.
+\item[open] A stream that grows while the deployment runs.
+\item[derived] Built from outputs of an earlier step: selected pairs, notes.
+\end{description}
+
+We declare the kind and the type, and not the size. The size of a collected
+or derived corpus is known only after a cut.
+
+Three rules follow from the declarations.
+\begin{enumerate}
+\item \textbf{A grid is typed.} If \texttt{Sel : pair(Q, A)} then
+\texttt{Sel x F} is a collision of triples. A runner can refuse a step
+whose corpus is not yet filled.
+\item \textbf{A derived corpus states its rendering.} What the next scan
+sees of a pair or a note is a choice, and it decides the result.
+\item \textbf{Visibility propagates.} Anything derived from a private corpus
+is private. A runner can refuse to write it to a public place.
+\end{enumerate}
+
+\subsection{Verbs}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\texttt{A x B} & the grid of pairs \\
+\texttt{scan(pairs)} & score every pair cheaply, from the rendered items \\
+\texttt{cut} & keep some pairs: \texttt{by hand}, \texttt{top k} or
+\texttt{sample k} \\
+\texttt{research(pairs)} & rounds of work with an independent verifier,
+giving notes \\
+\texttt{rate}, \texttt{paper} & blind rating; write-up \\
+\texttt{table(...)} & reading and tabulating, without the engine \\
+\texttt{X += f(notes)} & outputs fed back into a corpus \\
+\texttt{every}, \texttt{repeat} & loops \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The engine already runs the group \texttt{scan; cut; research; paper} inside
+one campaign. The other verbs act between campaigns.
+
+\section{The deployments}
+
+The descriptions follow the deployments table of 26 November 2026. They were
+written from that table and not from each repository, so a detail may be
+wrong. Counts are those of the table.
+
+\subsection{Engine deployments}
+
+\begin{verbatim}
+# agQSL, Pathfinder v3 (before the canonical engine)
+corpora
+  Q : QSL paper     = select(88, from inventory(155))    fixed
+  P : vendor paper  = 124 papers                         fixed
+pipeline
+  grade(Q x P, both points of view) -> WIN | HOLD | PARK | DROP
+\end{verbatim}
+
+\begin{verbatim}
+# agQSL canon
+corpora
+  Pairs : pair(Q, P) = import(v3 grades, 29)             derived
+pipeline
+  research(Pairs, sources only, no search)
+      -> DRAFT 23 | PAUSE 5 | PAUSE-ON-ITERATE 1
+  paper(DRAFT); review(2 reviewers); actionability
+\end{verbatim}
+
+\begin{verbatim}
+# 10x10 pilot
+corpora
+  Q : paper = arxiv("mechanism design", 10)              fixed
+  P : paper = arxiv("agentic cooperation", 10)           fixed
+pipeline
+  scan(Q x P); cut -> 14
+  research(14, web search) -> paper -> 5 accepted
+  experiment: Q += accepted papers; run again
+  experiment: extend(accepted) -> second generation
+\end{verbatim}
+
+\begin{verbatim}
+# julien-2
+corpora
+  Q : biomolecular problem = curate(12, from 173 records)  fixed
+  P : quantum method       = curate(16, from 173 records)  fixed
+pipeline
+  scan(Q x P) = 192; cut -> 20
+  research(20, web search) -> account: DRAFT 9 | PAUSE 11
+  edit; actionability; release(bundle)
+\end{verbatim}
+
+\begin{verbatim}
+# statarb drip
+corpora
+  H     : strategy card = house(8 cards + documents)     fixed
+  Queue : paper         = stream(arxiv q-fin)            open
+pipeline
+  every day:
+    Queue = rescore(Queue + leads, against H)
+    for paper in top(Queue, 5):
+      note = research(paper, H)
+      code -> backtest -> review -> paper-trade (frozen)
+      leads += leads(note)
+\end{verbatim}
+
+\begin{verbatim}
+# proofTree
+corpora
+  B : goal  = goals(fixed proof)                         fixed, extended
+  P : paper = candidates(36 | 147)                       fixed, extended
+pipeline
+  repeat:
+    scan(B x P); cut
+    research(goal, paper) -> account + verdict
+    P += search(reading of the notes)
+    B += goals discovered
+  synthesis(accounts)
+\end{verbatim}
+
+\begin{verbatim}
+# nobel
+corpora
+  Z : algorithm paper = top(100, Zoo 474) + 30 manuscripts   fixed
+pipeline
+  scan(Z x Z) = 8,385; cut
+  for pair: novelty check, co-citers, prefetch
+      -> rescan, formulate the question
+  research -> note -> rate(blind, two models) -> paper -> release
+  catalogue(rated 7 or more)
+\end{verbatim}
+
+\begin{verbatim}
+# qap-atlas
+corpora
+  A          : primitive  = 42 cards                     fixed
+  Precedents : pair(A, A) = found in research            derived
+pipeline
+  repeat pilot:
+    frame = eligible(A x A) - Precedents
+    research(sample(frame, 6)) -> note; verify; gate(blind)
+    Precedents += found
+    proposals -> human editor
+  catalogue(rated 6 or more); model(pair scores)
+\end{verbatim}
+
+\begin{verbatim}
+# qaf, first pilot (not run)
+corpora
+  Q : calculation = decompose(one finance paper) -> 11   fixed
+  A : primitive   = 42 cards                             fixed
+pipeline
+  triage(Q x A) by an external tool
+  scan(Q x A) = 462                                      # not run
+  A += gaps where the cards are silent                   # planned
+\end{verbatim}
+
+\begin{verbatim}
+# qaf, nested campaign (first scan running on 1 December 2026)
+corpora
+  U     : use case      = 22 local records               fixed      private
+  A     : primitive     = 42 cards                       fixed      public
+  Zoo   : algorithm     = campaign(nobel).Z              fixed      public
+  F     : finance paper = collect(for U in Sel)          collected  public
+  Sel   : pair(U, A)    = cut(scan(U x A))               derived    private
+          render = use case + primitive + connexion
+  Notes : note(Sel, F)  = research(...)                  derived    private
+          render = claim + verdict
+pipeline
+  scan(U x A) = 924; cut by hand -> Sel
+  table(U, F)
+  scan(Sel x F); cut by hand; research -> Notes
+  scan(Notes x Zoo under A); cut by hand; research
+  report
+\end{verbatim}
+
+\subsection{Intake layers}
+
+\begin{verbatim}
+# agQSL vendor side
+corpora
+  Candidates : finding = scanner(feeds)                  open
+pipeline
+  every run: humans promote(Candidates)
+      -> edges(vendor, application, evidence)
+  matrices; dossiers
+\end{verbatim}
+
+\begin{verbatim}
+# qsens
+corpora
+  Items : news item = stream(fixed feeds)                open
+pipeline
+  every day:
+    triage(Items, in scope?)
+    analyse(item, against the state of the art) -> briefing
+\end{verbatim}
+
+\begin{verbatim}
+# iqQSL
+corpora
+  Events    : financing event = scan(12 sources, 28 companies)   open
+  Investors : organisation    = promote(Events)                  derived
+pipeline
+  queue = Investors
+  maps(organisations, events)
+\end{verbatim}
+
+\section{What the notation shows}
+
+\begin{enumerate}
+\item \textbf{Each deployment fits in under ten lines.} The position of the
+grid, the cut and the loop is visible at once.
+\item \textbf{The two families differ by one symbol.} An intake layer has no
+product. This is the earlier remark that an intake layer is an engine
+deployment waiting for a question, read off the notation.
+\item \textbf{Feedback is one construct.} Reinjection in the 10x10 pilot,
+leads in statarb, new goals in proofTree, removed precedents in qap-atlas
+and nesting in qaf are all a corpus built from outputs. The table needed two
+columns and a paragraph to say so.
+\item \textbf{Oddities stand out.} canon has no scan. qap-atlas samples
+where the others scan. statarb has one moving side only.
+\item \textbf{It suggests moves.} qsens and iqQSL each lack a second corpus.
+The first qaf pilot lacks only its scan.
+\end{enumerate}
+
+The notation also flatters. The word \texttt{research} covers a source-only
+reading in canon and code with a backtest in statarb.
+
+\section{What it leaves out}
+
+\begin{enumerate}
+\item \textbf{The question.} The text asked of each pair and its rubric.
+This is the heart of a deployment, and the pipeline only hints at it.
+\item \textbf{Who decides.} Every \texttt{cut} must say \texttt{by hand},
+\texttt{top k} or \texttt{sample k}.
+\item \textbf{The research scheme.} Peers, the verifier's model family,
+rounds, repairs, and whether search is on.
+\item \textbf{Rendering.} Abstract or full text, and the form of a pair or a
+note once it is an item of a corpus.
+\item \textbf{Money and machines.} Models, effort, seats, budgets, shared
+accounts.
+\item \textbf{Verdicts.} DRAFT and PAUSE, a rating of 7 or more, WIN and
+HOLD are not comparable.
+\item \textbf{Operations.} Engine version, freezing, resuming, accepting a
+changed corpus.
+\item \textbf{Where outputs may go.} Confidentiality, and human signature.
+\end{enumerate}
+
+Items 2, 4 and 8 are partly answered by the declarations of
+Section~2. The rest belongs in a second block.
+
+\section{Towards an executable description}
+
+A deployment file would have three parts.
+
+\begin{verbatim}
+corpora     # as above
+pipeline    # as above
+policy      # question text, research scheme, models, budgets,
+            # gates, confidentiality
+\end{verbatim}
+
+A runner would read the file and do the following.
+\begin{itemize}
+\item Compile each engine step to a campaign directory at a pinned release
+(\texttt{campaign.json}, \texttt{Q.jsonl}, \texttt{P.jsonl}), run it, and
+read its outputs back as a corpus.
+\item Give each step outside the engine (\texttt{collect}, \texttt{table},
+\texttt{decompose}) to an agent, with a stated output format.
+\item Stop at every step marked \texttt{by hand}, and record the answer.
+\end{itemize}
+
+We propose four design rules.
+\begin{enumerate}
+\item \textbf{The runner lives outside the engine.} Sources and policy
+belong to the deployment, as they do today.
+\item \textbf{Human gates are part of the language.} A cut by hand suspends
+the run.
+\item \textbf{Every loop carries a budget.} A corpus fed by its own outputs
+can grow without bound.
+\item \textbf{Renderers are named functions.} They are tested like code.
+\end{enumerate}
+
+The nested qaf campaign is the natural first test: it is small, nested and
+planned. statarb is the hard test, since its loop already runs every day
+through its own adapter.
+
+\section{Open questions}
+
+\begin{enumerate}
+\item What does the engine already expose for the steps between campaigns,
+and what would a runner have to add?
+\item Is \texttt{research} one verb with parameters, or several verbs?
+\item Should the question be a typed object, with its two sides and its
+criterion of interest, so that an intake layer is visibly a deployment
+without one?
+\item How does a runner record a human cut so that a rerun gives the same
+pipeline?
+\item Can two descriptions be compared mechanically, for example to say that
+one deployment is another with a feedback step added?
+\end{enumerate}
+
+\end{document}
