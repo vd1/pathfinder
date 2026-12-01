@@ -6,6 +6,34 @@
 \usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\definecolor{pfblock}{HTML}{1F3A93}
+\definecolor{pffield}{HTML}{00796B}
+\definecolor{pfverb}{HTML}{B03A2E}
+\definecolor{pfquote}{HTML}{6A4C93}
+\definecolor{pfnote}{HTML}{777777}
+\lstdefinelanguage{pf}{
+  morekeywords={corpora,questions,graph,pipeline,policy},
+  morekeywords=[2]{from,grows,read,private,interest},
+  morekeywords=[3]{scan,cut,research,table,every,repeat},
+  sensitive=true,
+  morecomment=[l]{\#},
+  moredelim=[s][\color{pfquote}]{"}{"},
+  literate={grows\ by}{{\textcolor{pffield}{grows by}}}8 {read\ as}{{\textcolor{pffield}{read as}}}7
+           {by\ hand}{{\textcolor{pfverb}{by hand}}}7,
+}
+\lstset{language=pf,
+  basicstyle=\ttfamily\small,
+  columns=fullflexible, keepspaces=true,
+  keywordstyle=\bfseries\color{pfblock},
+  keywordstyle=[2]\color{pffield},
+  keywordstyle=[3]\color{pfverb},
+  commentstyle=\itshape\color{pfnote},
+  showstringspaces=false,
+  aboveskip=6pt, belowskip=6pt,
+}
 \usepackage[hidelinks]{hyperref}
 \setlist{itemsep=2pt,topsep=4pt}
 \frenchspacing
@@ -41,7 +69,9 @@ The notation below came out of planning a nested campaign, where the pairs
 selected by one scan become one side of the next. We wanted one page that a
 person can read and that an agent can carry out.
 
-We have four goals, in this order.
+\begin{tcolorbox}[colback=pfblock!4,colframe=pfblock,boxrule=0.6pt,arc=2pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,title=Four goals{,} in this order,
+  fonttitle=\bfseries]
 \begin{enumerate}
 \item \textbf{Pleasing to read.} A language that suits those of us who set up
 and use Pathfinder instances, and that we can show to people who do not use
@@ -53,6 +83,8 @@ description, and two runs of the same description do the same work.
 \item \textbf{Programmable by agents.} Agents write descriptions themselves,
 within budgets and gates they cannot remove.
 \end{enumerate}
+\end{tcolorbox}
+
 This note serves the first two goals and prepares the third.
 
 \section{The language}\label{sec:language}
@@ -75,12 +107,12 @@ verdict.
 
 A description has four declarations and then the pipeline.
 
-\begin{verbatim}
+\begin{lstlisting}
 corpora      the vertices
 questions    what is asked of an edge
 graph        which edges are candidates
 pipeline     what is done, in order
-\end{verbatim}
+\end{lstlisting}
 
 Every name used in a pipeline must be declared. A runner rejects a
 description that breaks this rule.
@@ -89,14 +121,14 @@ description that breaks this rule.
 
 A declaration gives a name and the type of an item, then one fact per line.
 
-\begin{verbatim}
+\begin{lstlisting}
 corpora
   NAME : item type
     from      where the items come from
     grows by  what adds items while the deployment runs
     read as   the text that stands for an item in a scan
     private
-\end{verbatim}
+\end{lstlisting}
 
 Only the first two lines are required.
 \begin{description}[leftmargin=2.2cm,style=nextline]
@@ -133,11 +165,11 @@ private. A runner can refuse to write it to a public place.
 A question has a name, the types of its two sides, a one-line statement of
 the relation, and a criterion of interest.
 
-\begin{verbatim}
+\begin{lstlisting}
 questions
   NAME : (side, side)  "relation asked of the pair"
                        interest: what makes an answer worth having
-\end{verbatim}
+\end{lstlisting}
 
 The block carries the one-line statement. The full prompt and its rubric
 stay in the policy, under the same name and with a revision.
@@ -163,14 +195,14 @@ a grid, another each unordered pair once, another only the links that
 someone nominated. In every case the candidates form a graph, and the graph
 block says how it is built.
 
-\begin{verbatim}
+\begin{lstlisting}
 graph
   G = U x A                          complete bipartite: the grid
   G = pairs(Z)                       complete, on one set of vertices
   G = links(B, P) by nomination      sparse: the links someone proposed
   G = join(N, Z) on key              an edge where two items share a key
-  G = import(...)                    edges brought in from elsewhere
-\end{verbatim}
+  G = import(...)                    edges brought in
+\end{lstlisting}
 
 The number of edges is the number of scan calls, so the cost of a scan can
 be read from the description.
@@ -219,14 +251,14 @@ papers that bear on its use case.}
 \end{figure}
 
 \paragraph{Cuts.} A cut keeps a subgraph, and says by which rule.
-\begin{verbatim}
+\begin{lstlisting}
   cut above t         every edge scoring more than t
   cut top k           the k best edges overall
   cut top k per U     the k best edges at each vertex of U
   cut matching        no vertex used twice
   cut sample k        k edges drawn at random, with a recorded seed
   cut by hand         a person chooses, and the choice is recorded
-\end{verbatim}
+\end{lstlisting}
 The rules differ in what they leave. A cut above a threshold can leave a
 use case with no edge at all. A cut per vertex gives an answer on every use
 case.
@@ -278,22 +310,22 @@ workload described in a vendor's paper, and how interesting the result would
 be from each side. It read 88 method papers against 124 vendor papers and
 graded the proposals it developed.
 
-\begin{verbatim}
+\begin{lstlisting}
 # agQSL, Pathfinder v3 (before the canonical engine)
 corpora
   Q : QSL paper
-    from  88 papers selected from an inventory of 155
+    from  88 papers out of an inventory of 155
   P : vendor paper
     from  124 vendor papers
 questions
   Apply : (Q, P)  "Can method q be applied to workload p, how, and to
                    what effect?"
-                  interest: from q's point of view and from p's
+                  interest: on q's side and on p's
 graph
   G = Q x P
 pipeline
   grade(G, Apply) -> WIN | HOLD | PARK | DROP
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{agQSL canon.}
 The second life of the v3 results, on the canonical engine. It takes pairs
@@ -301,7 +333,7 @@ that were already chosen and asks what the best contribution is that the two
 sources support by themselves, with no search. The good ones are carried to
 a paper read by two reviewers.
 
-\begin{verbatim}
+\begin{lstlisting}
 # agQSL canon
 questions
   Best : (Q, P)  "What is the most interesting contribution this pair
@@ -312,7 +344,7 @@ pipeline
   research(G, Best, sources only, no search)
       -> DRAFT 23 | PAUSE 5 | PAUSE-ON-ITERATE 1
   paper(DRAFT); review(2 reviewers); actionability
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{10x10 pilot.}
 The engine's own test bed. Ten papers on mechanism design meet ten on
@@ -320,7 +352,7 @@ agentic cooperation, to see whether two papers from neighbouring fields have
 a publishable connexion. It also served for controlled experiments: feeding
 generated papers back as inputs, and extending accepted ones.
 
-\begin{verbatim}
+\begin{lstlisting}
 # 10x10 pilot
 corpora
   Q : paper
@@ -336,7 +368,7 @@ pipeline
   research(14, web search) -> paper -> 5 accepted
   experiment: Q += accepted papers; run again
   experiment: extend(accepted) -> second generation
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{julien-2.}
 A deployment for a computational chemist. It asks which quantum-computing
@@ -344,13 +376,13 @@ methods could help with which biomolecular problems, and what inputs would
 make that help actionable. Both corpora were curated by hand from 173
 records.
 
-\begin{verbatim}
+\begin{lstlisting}
 # julien-2
 corpora
   Q : biomolecular problem
-    from  12 problems curated from 173 records
+    from  12 problems curated out of 173 records
   P : quantum method
-    from  16 methods curated from the same records
+    from  16 methods curated out of the same records
 questions
   Help : (Q, P)  "Can method p help with problem q?"
                  interest: names the inputs that would make it actionable
@@ -360,7 +392,7 @@ pipeline
   scan(G, Help); cut top 20
   research(20, web search) -> account: DRAFT 9 | PAUSE 11
   edit; actionability; release(bundle)
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{statarb drip.}
 A machine that runs every day for a trading desk. It reads new quantitative
@@ -370,7 +402,7 @@ with accessible data. A finished investigation ends in code, a backtest and,
 when it passes review, paper trading. Its results return as new cards and
 new leads.
 
-\begin{verbatim}
+\begin{lstlisting}
 # statarb drip
 corpora
   H : strategy card
@@ -400,7 +432,7 @@ pipeline
       code -> backtest -> review -> paper-trade (frozen)
     Leads += leads(Notes)                # up to 15 a day
     H += cards(Notes)                    # one card per finished investigation
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{proofTree.}
 A machine for understanding one proof. The proof is fixed and divided into
@@ -408,7 +440,7 @@ goals, and the question is whether a published paper explains a given step.
 Links between goals and papers are nominated and not enumerated. Research on
 one link suggests further papers, goals and links.
 
-\begin{verbatim}
+\begin{lstlisting}
 # proofTree
 corpora
   B : goal
@@ -427,7 +459,7 @@ pipeline
     research(goal, paper) -> account + verdict
     L += links nominated in the notes
   synthesis(accounts)
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{nobel.}
 A search for new quantum algorithms. Papers of the Quantum Algorithm Zoo are
@@ -435,7 +467,7 @@ crossed with each other, to ask whether a new or improved algorithm sits
 where two of them meet. Promising notes are rated blind and written up as
 papers.
 
-\begin{verbatim}
+\begin{lstlisting}
 # nobel
 corpora
   Z : algorithm paper
@@ -451,7 +483,7 @@ pipeline
       -> rescan, formulate the question
   research -> note -> rate(blind, two models) -> paper -> release
   catalogue(rated 7 or more)
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{qap-atlas.}
 A machine that works on the Atlas of quantum algorithmic primitives itself.
@@ -459,7 +491,7 @@ It asks whether two primitives compose, and whether the composition gives a
 new algorithm or a new primitive. It runs in small pilots of six sampled
 pairs, and its proposals go to the Atlas's human editor.
 
-\begin{verbatim}
+\begin{lstlisting}
 # qap-atlas
 corpora
   A : primitive
@@ -478,7 +510,7 @@ pipeline
     Precedents += found
     proposals -> human editor
   catalogue(rated 6 or more); model(pair scores)
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{qaf, first pilot.}
 A proposed pilot on quantum applications in finance. One finance paper is
@@ -486,7 +518,7 @@ decomposed into its calculations, and each calculation is put against the
 Atlas cards, to ask where a quantum primitive would be of real use. An
 external tool has triaged the pairs. The engine has not run.
 
-\begin{verbatim}
+\begin{lstlisting}
 # qaf, first pilot (not run)
 corpora
   Q : calculation
@@ -502,7 +534,7 @@ pipeline
   triage(G) by an external tool
   scan(G, Useful)                                        # not run
   A += gaps where the cards are silent                   # planned
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{qaf, nested campaign.}
 A campaign on a list of finance use cases held privately. It first asks
@@ -512,7 +544,7 @@ adds to what was already done. The surviving notes then meet the published
 algorithms that could implement the improvement. This is the example that
 led to the language.
 
-\begin{verbatim}
+\begin{lstlisting}
 # qaf, nested campaign (first scan running on 1 December 2026)
 corpora
   U : use case
@@ -539,7 +571,7 @@ questions
   Adds : (Sel, F)     "Given what paper f already did for this use case,
                        does the selected primitive remove an assumption
                        or lower a cost?"
-                      interest: differs from the published approach
+                      interest: unlike the published approach
   Impl : (Notes, Zoo) "Does algorithm z implement the improvement claimed
                        in this note?"
                       interest: names a published algorithm and its cost
@@ -553,7 +585,7 @@ pipeline
   scan(G2, Adds); cut by hand; research -> Notes
   scan(G3, Impl); cut by hand; research
   report
-\end{verbatim}
+\end{lstlisting}
 
 \subsection{Intake layers}
 
@@ -564,7 +596,7 @@ A record of which quantum vendor supports which application, and on what
 evidence. A scanner proposes findings and people promote them. It asks about
 one finding at a time.
 
-\begin{verbatim}
+\begin{lstlisting}
 # agQSL vendor side
 corpora
   Candidates : finding
@@ -577,14 +609,14 @@ pipeline
   every run: humans promote(Candidates, Supports)
       -> edges(vendor, application, evidence)
   matrices; dossiers
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{qsens.}
 A daily technology watch. It decides whether an item from its feeds is in
 scope and whether its claim is grounded against the state of the art, and it
 produces a briefing.
 
-\begin{verbatim}
+\begin{lstlisting}
 # qsens
 corpora
   Items : news item
@@ -597,13 +629,13 @@ pipeline
   every day:
     triage(Items, Scope)
     analyse(item, Grounded) -> briefing
-\end{verbatim}
+\end{lstlisting}
 
 \paragraph{iqQSL.}
 A map of who funds quantum companies. It collects financing events and
 builds investor profiles and network maps from them.
 
-\begin{verbatim}
+\begin{lstlisting}
 # iqQSL
 corpora
   Events : financing event
@@ -616,7 +648,7 @@ questions
 pipeline
   queue = Investors
   maps(organisations, events)
-\end{verbatim}
+\end{lstlisting}
 
 \section{What the notation shows}
 
@@ -712,14 +744,14 @@ split to the work between campaigns.
 
 A deployment file would hold the reader's text and the policy.
 
-\begin{verbatim}
+\begin{lstlisting}
 corpora      # as above
 questions    # as above
 graph        # as above
 pipeline     # as above
 policy       # full prompts and rubrics, research scheme, models,
              # budgets, gates, confidentiality
-\end{verbatim}
+\end{lstlisting}
 
 A runner would read the file and do the following.
 \begin{itemize}
