@@ -39,7 +39,21 @@ The notation below came out of planning a nested campaign, where the pairs
 selected by one scan become one side of the next. We wanted one page that a
 person can read and that an agent can carry out.
 
-\section{The language}
+We have four goals, in this order.
+\begin{enumerate}
+\item \textbf{Pleasing to read.} A language that suits those of us who set up
+and use Pathfinder instances, and that we can show to people who do not use
+Pathfinder yet.
+\item \textbf{Suggestive of composition.} One instance takes the output of
+another, as in the nested qaf campaign below.
+\item \textbf{Executable without ambiguity.} A runner carries out a
+description, and two runs of the same description do the same work.
+\item \textbf{Programmable by agents.} Agents write descriptions themselves,
+within budgets and gates they cannot remove.
+\end{enumerate}
+This note serves the first two goals and prepares the third.
+
+\section{The language}\label{sec:language}
 
 \subsection{Objects}
 
@@ -455,11 +469,47 @@ changed corpus.
 \end{enumerate}
 
 Items 1, 2, 4 and 8 are partly answered by the declarations of
-Section~1. The rest belongs in a further block, the policy.
+Section~\ref{sec:language}. The rest belongs to the runner's side,
+described next.
+
+\section{Two levels: the reader's text and the runner's record}
+
+Goals 1 and 3 pull apart. A reader wants fifteen lines. A runner needs
+versions, seeds, exact prompts and the outcome of every decision. We keep
+them on two levels.
+
+\begin{description}[leftmargin=2.2cm,style=nextline]
+\item[The reader's text]
+What a person writes and shows: corpora, questions, candidates, pipeline. It
+stays short. It contains no version, no seed and no file path.
+\item[The runner's record]
+What execution adds: the version of every item, the revision of each prompt,
+each cut as it was made, the budget spent, the engine release. Nobody writes
+it by hand. The runner produces it, and a rerun reads it.
+\end{description}
+
+Between the two sits the \textbf{policy}, written once by whoever sets up the
+deployment: full prompts and rubrics, the research scheme, models, budgets,
+gates. A reader does not need it. A runner cannot start without it.
+
+Three consequences follow.
+\begin{enumerate}
+\item \textbf{Every requirement has a home.} A demand for precision either
+changes the reader's text, as candidates and questions did, or goes to the
+runner's record, as versions and tie-breaking do. The text stays short
+because the record takes the rest.
+\item \textbf{Runs can be compared.} Two records of one text show what
+varied: the cut, the model, the version of a corpus. A repeat experiment is
+one text run twice.
+\item \textbf{It matches the engine.} Inside one campaign,
+\texttt{campaign.json} is written by a person, and the receipts, the frozen
+shortlist and the frozen engine are the record. The language extends that
+split to the work between campaigns.
+\end{enumerate}
 
 \section{Towards an executable description}
 
-A deployment file would have five parts.
+A deployment file would hold the reader's text and the policy.
 
 \begin{verbatim}
 corpora      # as above
