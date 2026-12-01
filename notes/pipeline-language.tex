@@ -18,8 +18,9 @@
 
 \begin{abstract}
 We write every Pathfinder deployment in the same short abstract notation:
-corpora are declared first, then a pipeline consisting of a few verbs is
-described. We show how a dozen deployments fit in under ten lines each, and
+corpora, questions and candidates are declared first, then a pipeline
+consisting of a few verbs is described. We show how a dozen deployments fit
+in about fifteen lines each, and
 their differences show at a glance. We then say what the notation leaves
 out, and what it would take to execute a description, nested instances
 included.
@@ -42,17 +43,32 @@ person can read and that an agent can carry out.
 
 \subsection{Objects}
 
-There are three kinds of object.
+There are five kinds of object.
 \begin{itemize}
 \item A \textbf{corpus} is a set of items of one type: papers, problems,
 primitives, goals of a proof.
-\item \textbf{Pairs} are elements of a product of two corpora, ranked by a
-scan.
+\item A \textbf{question} is what is asked of a pair. It names its two sides,
+a relation between them and a criterion of interest.
+\item \textbf{Candidates} are the pairs of which a question is asked. They
+are built from corpora, and are not always a full grid.
+\item \textbf{Pairs} are candidates ranked by a scan under a question.
 \item \textbf{Notes} are the results of research on pairs. Each carries a
 verdict.
 \end{itemize}
 
-\subsection{Corpora are declared first}
+A description has four declarations and then the pipeline.
+
+\begin{verbatim}
+corpora      what the items are
+questions    what is asked of a pair
+candidates   which pairs are asked
+pipeline     what is done, in order
+\end{verbatim}
+
+Every name used in a pipeline must be declared. A runner rejects a
+description that breaks this rule.
+
+\subsection{Corpora}
 
 A declaration gives a name, the type of an item, the source, how an item is
 rendered for a scan, and who may see it.
@@ -84,20 +100,67 @@ sees of a pair or a note is a choice, and it decides the result.
 is private. A runner can refuse to write it to a public place.
 \end{enumerate}
 
+\subsection{Questions}
+
+A question has a name, the types of its two sides, a one-line statement of
+the relation, and a criterion of interest.
+
+\begin{verbatim}
+questions
+  NAME : (side, side)  "relation asked of the pair"
+                       interest: what makes an answer worth having
+\end{verbatim}
+
+The block carries the one-line statement. The full prompt and its rubric
+stay in the policy, under the same name and with a revision.
+
+Three rules follow.
+\begin{enumerate}
+\item \textbf{A scan names its question.} The same candidates under another
+question are another scan, with other scores.
+\item \textbf{A question is typed.} A question of type \texttt{(U, A)} cannot
+be asked of \texttt{Sel x F}.
+\item \textbf{A question may have one side.} ``Is this item in scope?'' is a
+question about one item. An intake layer is a deployment whose questions all
+have one side.
+\end{enumerate}
+
+Research may sharpen the question it was given, or replace it. A note states
+the question it answers.
+
+\subsection{Candidates}
+
+Two corpora do not determine the work. One deployment scores every cell of
+the grid, another each unordered pair once, another only the links that
+someone nominated. The candidates block names the set of pairs and says how
+it is built.
+
+\begin{verbatim}
+candidates
+  C = U x A                          every cell of the grid
+  C = pairs(Z)                       unordered pairs of distinct items
+  C = links(B, P) by nomination      only the links someone proposed
+  C = join(N, Z) on key              matched by a shared key
+  C = import(...)                    brought in from elsewhere
+\end{verbatim}
+
+The size of the candidate set is the number of scan calls, so the cost of a
+scan can be read from the description.
+
 \subsection{Verbs}
 
 \begin{center}
 \begin{tabular}{ll}
 \toprule
-\texttt{A x B} & the grid of pairs \\
-\texttt{scan(pairs)} & score every pair cheaply, from the rendered items \\
+\texttt{scan(C, Question)} & score every candidate cheaply, from the rendered
+items \\
 \texttt{cut} & keep some pairs: \texttt{by hand}, \texttt{top k} or
 \texttt{sample k} \\
 \texttt{research(pairs)} & rounds of work with an independent verifier,
 giving notes \\
 \texttt{rate}, \texttt{paper} & blind rating; write-up \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
-\texttt{X += f(notes)} & outputs fed back into a corpus \\
+\texttt{X += f(notes)} & outputs fed back into a corpus or a candidate set \\
 \texttt{every}, \texttt{repeat} & loops \\
 \bottomrule
 \end{tabular}
@@ -119,16 +182,25 @@ wrong. Counts are those of the table.
 corpora
   Q : QSL paper     = select(88, from inventory(155))    fixed
   P : vendor paper  = 124 papers                         fixed
+questions
+  Apply : (Q, P)  "Can method q be applied to workload p, how, and to
+                   what effect?"
+                  interest: from q's point of view and from p's
+candidates
+  C = Q x P
 pipeline
-  grade(Q x P, both points of view) -> WIN | HOLD | PARK | DROP
+  grade(C, Apply) -> WIN | HOLD | PARK | DROP
 \end{verbatim}
 
 \begin{verbatim}
 # agQSL canon
-corpora
-  Pairs : pair(Q, P) = import(v3 grades, 29)             derived
+questions
+  Best : (Q, P)  "What is the most interesting contribution this pair
+                  supports, from its sources alone?"
+candidates
+  C = import(v3 grades, 29)                              # no grid, no scan
 pipeline
-  research(Pairs, sources only, no search)
+  research(C, Best, sources only, no search)
       -> DRAFT 23 | PAUSE 5 | PAUSE-ON-ITERATE 1
   paper(DRAFT); review(2 reviewers); actionability
 \end{verbatim}
@@ -138,8 +210,12 @@ pipeline
 corpora
   Q : paper = arxiv("mechanism design", 10)              fixed
   P : paper = arxiv("agentic cooperation", 10)           fixed
+questions
+  Connexion : (Q, P)  "Do these two papers have a publishable connexion?"
+candidates
+  C = Q x P                                              # 100
 pipeline
-  scan(Q x P); cut -> 14
+  scan(C, Connexion); cut -> 14
   research(14, web search) -> paper -> 5 accepted
   experiment: Q += accepted papers; run again
   experiment: extend(accepted) -> second generation
@@ -150,8 +226,13 @@ pipeline
 corpora
   Q : biomolecular problem = curate(12, from 173 records)  fixed
   P : quantum method       = curate(16, from 173 records)  fixed
+questions
+  Help : (Q, P)  "Can method p help with problem q?"
+                 interest: names the inputs that would make it actionable
+candidates
+  C = Q x P                                              # 192
 pipeline
-  scan(Q x P) = 192; cut -> 20
+  scan(C, Help); cut -> 20
   research(20, web search) -> account: DRAFT 9 | PAUSE 11
   edit; actionability; release(bundle)
 \end{verbatim}
@@ -159,15 +240,25 @@ pipeline
 \begin{verbatim}
 # statarb drip
 corpora
-  H     : strategy card = house(8 cards + documents)     fixed
-  Queue : paper         = stream(arxiv q-fin)            open
+  H     : strategy card  = house(8 cards + documents)    fixed, extended
+  Queue : paper          = stream(arxiv q-fin)           open
+  Notes : note(paper, H) = research(...)                 derived
+  Leads : paper | search = leads(Notes)                  derived
+questions
+  Trade : (paper, H)  "Does this paper improve or challenge one of our
+                       strategies, or suggest a new one?"
+                      interest: tradable with accessible data
+candidates
+  C = each paper of Queue, against H as a whole
 pipeline
   every day:
-    Queue = rescore(Queue + leads, against H)
+    Queue += resolve(Leads)              # becomes a paper, or is dropped
+    Queue = rescore(C, Trade)
     for paper in top(Queue, 5):
-      note = research(paper, H)
+      Notes += research(paper, H)
       code -> backtest -> review -> paper-trade (frozen)
-      leads += leads(note)
+    Leads += leads(Notes)                # up to 15 a day
+    H += cards(Notes)                    # finished investigations
 \end{verbatim}
 
 \begin{verbatim}
@@ -175,12 +266,17 @@ pipeline
 corpora
   B : goal  = goals(fixed proof)                         fixed, extended
   P : paper = candidates(36 | 147)                       fixed, extended
+questions
+  Explain : (B, P)  "Can published paper p explain step b of the proof?"
+candidates
+  L = links(B, P) by nomination                          # 164 of 882
 pipeline
   repeat:
-    scan(B x P); cut
+    scan(L, Explain); cut
     research(goal, paper) -> account + verdict
     P += search(reading of the notes)
     B += goals discovered
+    L += links nominated in the notes
   synthesis(accounts)
 \end{verbatim}
 
@@ -188,8 +284,13 @@ pipeline
 # nobel
 corpora
   Z : algorithm paper = top(100, Zoo 474) + 30 manuscripts   fixed
+questions
+  Cross : (Z, Z)  "Is there a new or improved quantum algorithm at the
+                   crossing of these two papers?"
+candidates
+  C = pairs(Z)                                           # 8,385
 pipeline
-  scan(Z x Z) = 8,385; cut
+  scan(C, Cross); cut
   for pair: novelty check, co-citers, prefetch
       -> rescan, formulate the question
   research -> note -> rate(blind, two models) -> paper -> release
@@ -201,10 +302,14 @@ pipeline
 corpora
   A          : primitive  = 42 cards                     fixed
   Precedents : pair(A, A) = found in research            derived
+questions
+  Compose : (A, A)  "Do these two primitives compose?"
+                    interest: gives a new algorithm or a new primitive
+candidates
+  Frame = eligible(pairs(A)) - Precedents                # 67 at pilot 22
 pipeline
   repeat pilot:
-    frame = eligible(A x A) - Precedents
-    research(sample(frame, 6)) -> note; verify; gate(blind)
+    research(sample(Frame, 6), Compose) -> note; verify; gate(blind)
     Precedents += found
     proposals -> human editor
   catalogue(rated 6 or more); model(pair scores)
@@ -215,9 +320,14 @@ pipeline
 corpora
   Q : calculation = decompose(one finance paper) -> 11   fixed
   A : primitive   = 42 cards                             fixed
+questions
+  Useful : (Q, A)  "Would primitive a make quantum useful for
+                    calculation q?"
+candidates
+  C = Q x A                                              # 462
 pipeline
-  triage(Q x A) by an external tool
-  scan(Q x A) = 462                                      # not run
+  triage(C) by an external tool
+  scan(C, Useful)                                        # not run
   A += gaps where the cards are silent                   # planned
 \end{verbatim}
 
@@ -228,26 +338,47 @@ corpora
   A     : primitive     = 42 cards                       fixed      public
   Zoo   : algorithm     = campaign(nobel).Z              fixed      public
   F     : finance paper = collect(for U in Sel)          collected  public
-  Sel   : pair(U, A)    = cut(scan(U x A))               derived    private
+  Sel   : pair(U, A)    = cut(scan(C1, Fit))             derived    private
           render = use case + primitive + connexion
-  Notes : note(Sel, F)  = research(...)                  derived    private
+  Notes : note(Sel, F)  = research(C2, Adds)             derived    private
           render = claim + verdict
+questions
+  Fit  : (U, A)       "Could primitive a do real work in use case u, and
+                       under what conditions on input and output?"
+                      interest: one number or a few; beats the best
+                                classical method
+  Adds : (Sel, F)     "Given what paper f already did for this use case,
+                       does the selected primitive remove an assumption
+                       or lower a cost?"
+                      interest: differs from the published approach
+  Impl : (Notes, Zoo) "Does algorithm z implement the improvement claimed
+                       in this note?"
+                      interest: names a published algorithm and its cost
+candidates
+  C1 = U x A                                             # 924
+  C2 = Sel x F
+  C3 = join(Notes, Zoo) on primitive
 pipeline
-  scan(U x A) = 924; cut by hand -> Sel
+  scan(C1, Fit); cut by hand -> Sel
   table(U, F)
-  scan(Sel x F); cut by hand; research -> Notes
-  scan(Notes x Zoo under A); cut by hand; research
+  scan(C2, Adds); cut by hand; research -> Notes
+  scan(C3, Impl); cut by hand; research
   report
 \end{verbatim}
 
 \subsection{Intake layers}
 
+An intake layer has one-sided questions and therefore no candidates block.
+
 \begin{verbatim}
 # agQSL vendor side
 corpora
   Candidates : finding = scanner(feeds)                  open
+questions
+  Supports : (finding)  "Which vendor supports which application, on what
+                         evidence?"
 pipeline
-  every run: humans promote(Candidates)
+  every run: humans promote(Candidates, Supports)
       -> edges(vendor, application, evidence)
   matrices; dossiers
 \end{verbatim}
@@ -256,10 +387,13 @@ pipeline
 # qsens
 corpora
   Items : news item = stream(fixed feeds)                open
+questions
+  Scope    : (item)  "Is this item in scope?"
+  Grounded : (item)  "Is its claim grounded against the state of the art?"
 pipeline
   every day:
-    triage(Items, in scope?)
-    analyse(item, against the state of the art) -> briefing
+    triage(Items, Scope)
+    analyse(item, Grounded) -> briefing
 \end{verbatim}
 
 \begin{verbatim}
@@ -267,6 +401,8 @@ pipeline
 corpora
   Events    : financing event = scan(12 sources, 28 companies)   open
   Investors : organisation    = promote(Events)                  derived
+questions
+  Funds : (event)  "Who funds this company, and who co-invests?"
 pipeline
   queue = Investors
   maps(organisations, events)
@@ -275,18 +411,23 @@ pipeline
 \section{What the notation shows}
 
 \begin{enumerate}
-\item \textbf{Each deployment fits in under ten lines.} The position of the
-grid, the cut and the loop is visible at once.
-\item \textbf{The two families differ by one symbol.} An intake layer has no
-product. This is the earlier remark that an intake layer is an engine
-deployment waiting for a question, read off the notation.
+\item \textbf{Each deployment fits in about fifteen lines.} The question,
+the candidates, the cut and the loop are visible at once.
+\item \textbf{The two families differ by their questions.} An intake layer
+asks one-sided questions and has no candidates. This is the earlier remark
+that an intake layer is an engine deployment waiting for a question, read
+off the notation.
+\item \textbf{The cost of a scan is readable.} It is the size of the
+candidate set: 924 for the first qaf scan, 8,385 for nobel, 164 for
+proofTree where the grid would be 882.
 \item \textbf{Feedback is one construct.} Reinjection in the 10x10 pilot,
 leads in statarb, new goals in proofTree, removed precedents in qap-atlas
 and nesting in qaf are all a corpus built from outputs. The table needed two
 columns and a paragraph to say so.
 \item \textbf{Oddities stand out.} canon has no scan. qap-atlas samples
-where the others scan. statarb has one moving side only.
-\item \textbf{It suggests moves.} qsens and iqQSL each lack a second corpus.
+where the others scan. statarb has two feedback paths, into its queue and into its house context.
+\item \textbf{It suggests moves.} qsens and iqQSL each lack a second corpus
+and a two-sided question.
 The first qaf pilot lacks only its scan.
 \end{enumerate}
 
@@ -296,8 +437,8 @@ reading in canon and code with a backtest in statarb.
 \section{What it leaves out}
 
 \begin{enumerate}
-\item \textbf{The question.} The text asked of each pair and its rubric.
-This is the heart of a deployment, and the pipeline only hints at it.
+\item \textbf{The full question.} The questions block carries one line.
+The prompt asked of each pair and its rubric are longer, and are revised.
 \item \textbf{Who decides.} Every \texttt{cut} must say \texttt{by hand},
 \texttt{top k} or \texttt{sample k}.
 \item \textbf{The research scheme.} Peers, the verifier's model family,
@@ -313,18 +454,20 @@ changed corpus.
 \item \textbf{Where outputs may go.} Confidentiality, and human signature.
 \end{enumerate}
 
-Items 2, 4 and 8 are partly answered by the declarations of
-Section~2. The rest belongs in a second block.
+Items 1, 2, 4 and 8 are partly answered by the declarations of
+Section~1. The rest belongs in a further block, the policy.
 
 \section{Towards an executable description}
 
-A deployment file would have three parts.
+A deployment file would have five parts.
 
 \begin{verbatim}
-corpora     # as above
-pipeline    # as above
-policy      # question text, research scheme, models, budgets,
-            # gates, confidentiality
+corpora      # as above
+questions    # as above
+candidates   # as above
+pipeline     # as above
+policy       # full prompts and rubrics, research scheme, models,
+             # budgets, gates, confidentiality
 \end{verbatim}
 
 A runner would read the file and do the following.
@@ -358,9 +501,9 @@ through its own adapter.
 \item What does the engine already expose for the steps between campaigns,
 and what would a runner have to add?
 \item Is \texttt{research} one verb with parameters, or several verbs?
-\item Should the question be a typed object, with its two sides and its
-criterion of interest, so that an intake layer is visibly a deployment
-without one?
+\item A pair and its assessment are different things: the same pair gets
+another connexion and another score under another question. Should a scan
+result be its own type, keyed by pair and question?
 \item How does a runner record a human cut so that a rerun gives the same
 pipeline?
 \item Can two descriptions be compared mechanically, for example to say that
