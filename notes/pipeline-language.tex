@@ -182,8 +182,13 @@ question is another weighting, with other scores.
 be asked of an edge of \texttt{Sel x F}.
 \item \textbf{A question may have one side.} ``Is this item in scope?'' is a
 question about one vertex. An intake layer is a deployment whose questions
-all have one side, and which has no graph.
+all have one side, and which has no candidate graph to enumerate.
 \end{enumerate}
+
+A scan may also take a \textbf{context}: a corpus that every assessment
+reads, but that is not one side of the edges. statarb scores each paper once,
+in the light of all its strategy cards, and never scores a paper against one
+card. Its cards are a context.
 
 Research may sharpen the question it was given, or replace it. A note states
 the question it answers.
@@ -204,8 +209,8 @@ graph
   G = import(...)                    edges brought in
 \end{lstlisting}
 
-The number of edges is the number of scan calls, so the cost of a scan can
-be read from the description.
+The edges are the candidates a scan assesses, so the size of a scan can be
+read from the description. Its cost also depends on batching and retries.
 
 Whatever its start, the graph ends sparse: a scan weights the edges and a
 cut removes most of them (Figure~\ref{fig:graph}). The grid is only the
@@ -252,10 +257,10 @@ papers that bear on its use case.}
 
 \paragraph{Cuts.} A cut keeps a subgraph, and says by which rule.
 \begin{lstlisting}
-  cut above t         every edge scoring more than t
+  cut above t         every edge scoring at least t
   cut top k           the k best edges overall
   cut top k per U     the k best edges at each vertex of U
-  cut matching        no vertex used twice
+  cut matching        no vertex used twice, greatest total score
   cut sample k        k edges drawn at random, with a recorded seed
   cut by hand         a person chooses, and the choice is recorded
 \end{lstlisting}
@@ -279,8 +284,8 @@ The verbs are maps between graphs.
 \begin{center}
 \begin{tabular}{ll}
 \toprule
-\texttt{scan(G, Question)} & graph to weighted graph: a score and a connexion
-on every edge \\
+\texttt{scan(G, Question)} & a score and a connexion on every edge; may take a
+\texttt{context} \\
 \texttt{cut} & weighted graph to subgraph, by a stated rule \\
 \texttt{research(edges)} & subgraph to notes: rounds of work with an
 independent verifier \\
@@ -324,7 +329,8 @@ questions
 graph
   G = Q x P
 pipeline
-  grade(G, Apply) -> WIN | HOLD | PARK | DROP
+  scan(G, Apply); cut above a threshold
+  develop(proposal, full text) -> WIN | HOLD | PARK | DROP
 \end{lstlisting}
 
 \paragraph{agQSL canon.}
@@ -366,7 +372,7 @@ graph
 pipeline
   scan(G, Connexion); cut above 1,500 -> 14
   research(14, web search) -> paper -> 5 accepted
-  experiment: Q += accepted papers; run again
+  experiment: P += accepted papers; run again   # against a plain repeat
   experiment: extend(accepted) -> second generation
 \end{lstlisting}
 
@@ -396,7 +402,7 @@ pipeline
 
 \paragraph{statarb drip.}
 A machine that runs every day for a trading desk. It reads new quantitative
-finance papers against the house's strategy cards. It asks whether a paper
+finance papers in the light of the house's strategy cards. It asks whether a paper
 improves or challenges a strategy, or suggests a new one that can be traded
 with accessible data. A finished investigation ends in code, a backtest and,
 when it passes review, paper trading. Its results return as new cards and
@@ -411,27 +417,22 @@ corpora
   Queue : paper
     from      arxiv q-fin
     grows by  the daily feed, resolve(Leads)
-  Notes : note(paper, card)
+  Notes : note(paper)
     from      research
   Leads : paper | search
     from      leads(Notes)
 questions
-  Trade : (paper, card)  "Does this paper improve or challenge this
-                          strategy, or suggest a new one beside it?"
-                         interest: tradable with accessible data
-graph
-  G = Queue x H, incrementally           # bipartite: papers against cards
-      a new paper: scored against every card, in one call
-      a new card:  earlier scores go stale; a bounded batch is rescored
+  Trade : (paper)  "Does this paper improve or challenge one of our
+                    strategies, or suggest a new one?"
+                   interest: tradable with accessible data
 pipeline
   every day:
-    Queue += resolve(Leads)              # becomes a paper, or is dropped
-    scan(G, Trade) -> one score per paper
+    scan(Queue, Trade, context = H)      # one score per paper
+        # a new card makes earlier scores stale;
+        # a bounded batch is scored again
     for paper in top(Queue, 5):
-      Notes += research(paper, H)        # the note names its parent card
+      Notes += research(paper, context = H)   # names its parent card
       code -> backtest -> review -> paper-trade (frozen)
-    Leads += leads(Notes)                # up to 15 a day
-    H += cards(Notes)                    # one card per finished investigation
 \end{lstlisting}
 
 \paragraph{proofTree.}
@@ -464,8 +465,8 @@ pipeline
 \paragraph{nobel.}
 A search for new quantum algorithms. Papers of the Quantum Algorithm Zoo are
 crossed with each other, to ask whether a new or improved algorithm sits
-where two of them meet. Promising notes are rated blind and written up as
-papers.
+where two of them meet. The best notes are written up as
+papers, and the notes are rated blind.
 
 \begin{lstlisting}
 # nobel
@@ -481,7 +482,9 @@ pipeline
   scan(G, Cross); cut
   for pair: novelty check, co-citers, prefetch
       -> rescan, formulate the question
-  research -> note -> rate(blind, two models) -> paper -> release
+  research -> note: DRAFT | PAUSE
+  paper(DRAFT) -> release
+  rate(note, blind, two readings)        # a measurement beside the pipeline
   catalogue(rated 7 or more)
 \end{lstlisting}
 
@@ -537,12 +540,13 @@ pipeline
 \end{lstlisting}
 
 \paragraph{qaf, nested campaign.}
-A campaign on a list of finance use cases held privately. It first asks
-which primitives could do real work in each use case. The best matches then
-meet the published quantum finance literature, to see what the primitive
-adds to what was already done. The surviving notes then meet the published
-algorithms that could implement the improvement. This is the example that
-led to the language.
+A campaign on a list of finance use cases held privately. Three scans narrow
+the field, and research comes once, at the end, on the few that remain. The
+first scan asks which primitives could do real work in each use case. The
+second puts the best matches against the published quantum finance
+literature, to see what the primitive adds to what was already done. The
+third puts the survivors against the published algorithms that could
+implement the improvement. This is the example that led to the language.
 
 \begin{lstlisting}
 # qaf, nested campaign (first scan running on 1 December 2026)
@@ -553,43 +557,49 @@ corpora
   A : primitive
     from     the 42 Atlas cards
     read as  name, contract and cost
+  F : finance paper
+    from     collect(papers on the use cases in Sel1)
+    private                              # the choice of papers reveals Sel1
   Zoo : algorithm paper
     from     the nobel campaign's corpus Z
-  F : finance paper
-    from     collect(papers on the use cases in Sel)
-  Sel : edge(U, A)
+  Sel1 : edge(U, A)
     from     cut(scan(G1, Fit))
     read as  use case + primitive + connexion
-  Notes : note(Sel, F)
-    from     research(G2, Adds)
-    read as  claim + verdict
+  Sel2 : edge(Sel1, F)
+    from     cut(scan(G2, Adds))
+    read as  use case + primitive + paper + connexion
+  Few : edge(Sel2, Zoo)
+    from     cut(scan(G3, Impl))
+  Notes : note(Few)
+    from     research(Few)
 questions
-  Fit  : (U, A)       "Could primitive a do real work in use case u, and
-                       under what conditions on input and output?"
-                      interest: one number or a few; beats the best
-                                classical method
-  Adds : (Sel, F)     "Given what paper f already did for this use case,
-                       does the selected primitive remove an assumption
-                       or lower a cost?"
-                      interest: unlike the published approach
-  Impl : (Notes, Zoo) "Does algorithm z implement the improvement claimed
-                       in this note?"
-                      interest: names a published algorithm and its cost
+  Fit  : (U, A)      "Could primitive a do real work in use case u, and
+                      under what conditions on input and output?"
+                     interest: one number or a few; beats the best
+                               classical method
+  Adds : (Sel1, F)   "Given what paper f already did for this use case,
+                      does the selected primitive remove an assumption
+                      or lower a cost?"
+                     interest: unlike the published approach
+  Impl : (Sel2, Zoo) "Does algorithm z implement the improvement this
+                      match points to?"
+                     interest: names a published algorithm and its cost
 graph
-  G1 = U x A                                             # 924
-  G2 = Sel x F                              # edges of G1 as vertices
-  G3 = join(Notes, Zoo) on primitive
+  G1 = U x A                                # 924
+  G2 = join(Sel1, F) on use case            # edges of G1 as vertices
+  G3 = join(Sel2, Zoo) on primitive         # edges of G2 as vertices
 pipeline
-  scan(G1, Fit); cut by hand -> Sel
+  scan(G1, Fit);  cut by hand
   table(U, F)
-  scan(G2, Adds); cut by hand; research -> Notes
-  scan(G3, Impl); cut by hand; research
+  scan(G2, Adds); cut by hand
+  scan(G3, Impl); cut by hand
+  research(Few) -> Notes                    # the only research
   report
 \end{lstlisting}
 
 \subsection{Intake layers}
 
-An intake layer has one-sided questions and therefore no graph.
+An intake layer has one-sided questions and no candidate graph to enumerate.
 
 \paragraph{agQSL vendor side.}
 A record of which quantum vendor supports which application, and on what
@@ -656,16 +666,17 @@ pipeline
 \item \textbf{Each deployment fits in about fifteen lines.} The question,
 the graph, the cut and the loop are visible at once.
 \item \textbf{The two families differ by their questions.} An intake layer
-asks one-sided questions and has no graph. This is the earlier remark
+asks one-sided questions and enumerates no graph. This is the earlier remark
 that an intake layer is an engine deployment waiting for a question, read
 off the notation.
-\item \textbf{The cost of a scan is readable.} It is the number of edges:
+\item \textbf{The size of a scan is readable.} It is the number of edges:
 924 for the first qaf scan, 8,385 for nobel, 164 for proofTree where the
 grid would be 882.
 \item \textbf{Every deployment is one kind of object.} A complete bipartite
 graph in qaf and julien-2, a complete graph on one set in nobel and
-qap-atlas, a sparse graph of nominated links in proofTree, a bipartite graph
-growing on both sides in statarb.
+qap-atlas, a sparse graph of nominated links in proofTree. statarb is the
+limit case: a growing set of papers, each scored in the light of a growing
+context.
 \item \textbf{Feedback is growth of the graph.} Reinjection in the 10x10
 pilot, leads in statarb and new goals in proofTree add vertices. Nominated
 links add edges. Precedents in qap-atlas remove edges. Nesting in qaf turns
@@ -675,7 +686,7 @@ columns and a paragraph to say so.
 where the others scan. statarb has two feedback paths, into its queue and into its house context.
 \item \textbf{It suggests moves.} qsens and iqQSL each lack a second corpus
 and a two-sided question.
-The first qaf pilot lacks only its scan.
+The first qaf pilot has both corpora and a question, and no campaign yet.
 \end{enumerate}
 
 The notation also flatters. The word \texttt{research} covers a source-only
@@ -729,7 +740,8 @@ Three consequences follow.
 \begin{enumerate}
 \item \textbf{Every requirement has a home.} A demand for precision either
 changes the reader's text, as the graph and the questions did, or goes to the
-runner's record, as versions and tie-breaking do. The text stays short
+runner's record, as versions do. What must be settled before a run, such as
+tie-breaking, is policy. The text stays short
 because the record takes the rest.
 \item \textbf{Runs can be compared.} Two records of one text show what
 varied: the cut, the model, the version of a corpus. A repeat experiment is
