@@ -8,12 +8,13 @@ its own records authoritative, but does not police what it does. Supported names
 snapshot_extra, transport (a deployment's own dispatcher, called as dispatcher(campaign, request) inside
 the engine's admission, active-call record and receipt), failure_rules (a sequence of (failure class,
 regular expression) pairs tried before the built-in classification of failed calls), consumer (called as
-consumer(campaign, pair_id, edited_dir) after a pair is edited; see pathfinder.consumer)."""
+consumer(campaign, pair_id, edited_dir) after a pair is edited; see pathfinder.consumer), build_check (called as
+build_check(campaign, unit, product_dir) on a build stage's candidate; see pathfinder.build)."""
 from __future__ import annotations
 import hashlib, importlib, inspect, sys
 from pathlib import Path
 
-SUPPORTED = {"admission", "snapshot_extra", "transport", "failure_rules", "consumer", "panels"}
+SUPPORTED = {"admission", "snapshot_extra", "transport", "failure_rules", "consumer", "panels", "build_check"}
 
 
 def _spec(campaign) -> dict:

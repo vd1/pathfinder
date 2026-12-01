@@ -1,9 +1,8 @@
 # Design: a build stage after edit, gated by a deployment's executed check
 
-**Status.** Design, not yet planned or implemented. Requested by statarb as OBS-02 on 1 December 2026
+**Status.** Design agreed, implementation in progress. Requested by statarb as OBS-02 on 1 December 2026
 (`statarb/operator-log/arxiv_drip/pathfinder-failures/OBS-02-implementation-phase.md`, statarb `d1258a5`).
-The owner agreed on the same day to the decisions marked "decided" below. Points marked "proposed" are
-the maintainer's defaults and are still open.
+The owner agreed on the same day to the decisions marked "decided" below. No point is left open.
 
 **Goal.** A deployment can have the research agents turn an accepted, edited note into the deployment's own
 product (for statarb, a trading rule) over a bounded number of rounds. An acceptance counts only when the
@@ -133,14 +132,13 @@ The check itself, the product's format and schema, the prompts, and everything a
 does not interpret the product. Whether the deployment keeps an independent review after the stage's
 acceptance is its own decision; the stage's `accepted` is not required to be the last word.
 
-## Open points
+## Points closed on 1 December 2026
 
-1. Whether a `final` result may also be a pass that ends the stage as accepted without the verifier. Proposed:
-   no, a pass always goes to the verifier. statarb agrees and has no case for a final pass: its check's bar
-   is low, and the defects that matter after a pass (look-ahead in timestamps, periods inflated by
-   overlapping windows, costs declared but not applied) are ones only a reader finds. The owner has not
-   decided.
-2. Stage name and role names.
+- A `final` result never ends the stage as accepted: a pass always goes to the verifier. statarb has no case
+  for a final pass. Its check's bar is low, and the defects that matter after a pass (look-ahead in
+  timestamps, periods inflated by overlapping windows, costs declared but not applied) are ones only a reader
+  finds. `final` therefore has meaning only on a result that did not pass.
+- The names stand: stage `build`, roles `build`, `build_verify` and `build_brief`.
 
 ## How statarb will map its check (agreed with the maintainer)
 

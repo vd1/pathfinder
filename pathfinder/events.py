@@ -10,7 +10,7 @@ import json, sys, threading, time
 
 KINDS = frozenset({"retry_scheduled", "retry_deferred", "run_started", "run_finished", "call_started", "call_finished", "status_changed", "stop_requested",
                    "context_built", "contract_repair", "contract_failed", "admission_deferred", "garbage_collected",
-                   "call_abandoned", "presentation", "inputs_added"})
+                   "call_abandoned", "presentation", "inputs_added", "build_check"})
 _lock = threading.Lock()
 
 
