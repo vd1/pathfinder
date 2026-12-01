@@ -1,4 +1,5 @@
-\documentclass[10pt]{article}
+\documentclass[11pt]{article}
+\frenchspacing
 \usepackage[margin=2.5cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -9,7 +10,7 @@
 \frenchspacing
 
 \title{A description language for Pathfinder deployments}
-\author{Design note, first draft}
+\author{Design note}
 \date{1 December 2026}
 
 \begin{document}
@@ -18,12 +19,13 @@
 \begin{abstract}
 We write every Pathfinder deployment in the same short abstract notation:
 corpora are declared first, then a pipeline consisting of a few verbs is
-described. Thirteen deployments fit in under ten lines each, and their
-differences show at a glance. We then say what the notation leaves out, and
-what it would take to execute a description, nested instances included.
+described. We show how a dozen deployments fit in under ten lines each, and
+their differences show at a glance. We then say what the notation leaves
+out, and what it would take to execute a description, nested instances
+included.
 \end{abstract}
 
-\section{Why}
+% \section{Why}
 
 A deployment is described today by a table row, a plan in prose and a
 campaign directory. None of the three shows the shape of the work: which
