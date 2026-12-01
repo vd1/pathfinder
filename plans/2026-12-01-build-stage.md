@@ -95,9 +95,13 @@ before the verdict. Reasons: threads that never reach DRAFT spend nothing on it,
 not change, so existing research records do not go stale in a deployment that turns the stage on.
 
 - Role `build_brief`: one call, with tools, in the thread directory, by the route of the consolidating
-  role. It reads the ledger and the peers' folders and writes `build/brief.md`: what was tried and what
-  worked (endpoints, data sources), parameter values settled on and why, dead ends, and anything the note
-  leaves out that a builder needs.
+  role (the owner's choice, confirmed by statarb on 1 December 2026). It reads the ledger and the peers'
+  folders and writes `build/brief.md`: what was tried and what worked (endpoints, data sources), parameter
+  values settled on and why, dead ends, and anything the note leaves out that a builder needs.
+- The brief names, by path, the scripts and data files it relied on. statarb's evidence: in a thread accepted
+  that day the endpoints, parameters and working code were in a peer's scripts, not in the ledger's text.
+- The proposer has read access to the peers' folders, so it can reuse working code and not only a
+  description of it. It writes only in the product folder.
 - The verifier checks the brief once before round 1 (`build_verify` with a brief-review task): accept, or one
   correction returned to the author of the brief. One correction at most; a brief still refused ends the stage
   `paused`.
@@ -131,11 +135,19 @@ acceptance is its own decision; the stage's `accepted` is not required to be the
 
 ## Open points
 
-1. The route of `build_brief`. The owner's choice is the consolidating role's route, since it already read
-   the ledger; statarb has been asked to confirm that this fits.
-2. Whether a `final` result may also be a pass that ends the stage as accepted without the verifier (proposed:
-   no; a pass always goes to the verifier).
-3. Stage name and role names.
+1. Whether a `final` result may also be a pass that ends the stage as accepted without the verifier. Proposed:
+   no, a pass always goes to the verifier. statarb agrees and has no case for a final pass: its check's bar
+   is low, and the defects that matter after a pass (look-ahead in timestamps, periods inflated by
+   overlapping windows, costs declared but not applied) are ones only a reader finds. The owner has not
+   decided.
+2. Stage name and role names.
+
+## How statarb will map its check (agreed with the maintainer)
+
+- An outage that survives its retries raises: the stage blocks and no round is used.
+- A defect in the rule returns `passed: false`, with every feed failure listed in `details`.
+- A correct backtest that lost returns `passed: false` with `final: true`.
+- The declared product files include the feed declaration as well as the code.
 
 ## Size and order of work
 
