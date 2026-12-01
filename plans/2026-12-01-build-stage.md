@@ -2,7 +2,7 @@
 
 **Status.** Design, not yet planned or implemented. Requested by statarb as OBS-02 on 1 December 2026
 (`statarb/operator-log/arxiv_drip/pathfinder-failures/OBS-02-implementation-phase.md`, statarb `d1258a5`).
-The owner agreed on the same day to the three decisions marked "decided" below. Points marked "proposed" are
+The owner agreed on the same day to the decisions marked "decided" below. Points marked "proposed" are
 the maintainer's defaults and are still open.
 
 **Goal.** A deployment can have the research agents turn an accepted, edited note into the deployment's own
@@ -28,7 +28,7 @@ neutral defaults and are meant to be replaced by the deployment.
 extension. It is entered after edit ends `done`, for a thread whose research status is DRAFT. A campaign
 without the section behaves exactly as today.
 
-**Relation to the consumer (proposed).** The stage sits beside the consumer and does not replace it. Order:
+**Relation to the consumer (decided).** The stage sits beside the consumer and does not replace it. Order:
 edit, build, consumer. The consumer then sees the accepted product and carries out what follows acceptance
 (for statarb: slots, activation, the paper step). A thread whose build stage did not end accepted does not
 reach the consumer.
@@ -131,11 +131,11 @@ acceptance is its own decision; the stage's `accepted` is not required to be the
 
 ## Open points
 
-1. Beside the consumer or in place of it (proposed: beside, as above).
-2. The route of `build_brief` (proposed: the consolidating role's route, since it already read the ledger).
-3. Whether a `final` result may also be a pass that ends the stage as accepted without the verifier (proposed:
+1. The route of `build_brief`. The owner's choice is the consolidating role's route, since it already read
+   the ledger; statarb has been asked to confirm that this fits.
+2. Whether a `final` result may also be a pass that ends the stage as accepted without the verifier (proposed:
    no; a pass always goes to the verifier).
-4. Stage name and role names.
+3. Stage name and role names.
 
 ## Size and order of work
 
