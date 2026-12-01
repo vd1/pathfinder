@@ -48,30 +48,25 @@
 \begin{abstract}
 We write every Pathfinder deployment in the same short abstract notation:
 corpora, questions and a graph of candidates are declared first, then a
-pipeline
-consisting of a few verbs is described. We show how a dozen deployments fit
-in about fifteen lines each, and
-their differences show at a glance. We then say what the notation leaves
-out, and what it would take to execute a description, nested instances
-included.
+pipeline consisting of a few verbs is described. We show how a dozen
+deployments can be described succinctly, and their differences show at a
+glance. We then say what the notation leaves out, and what it would take to
+execute a description, nested instances included.
 \end{abstract}
 
-% \section{Why}
-
-A deployment is described today by a table row, a plan in prose and a
+Currently a deployment is described by a table row, a plan in prose, and a
 campaign directory. None of the three shows the shape of the work: which
-sets are collided, where a person decides, what comes back as input.
-The engine runs one campaign. The work between campaigns, such as building a
-corpus from the outputs of an earlier scan, is done by hand by the operating
-agent.
+sets are collided, where a person decides, what comes back as input. The
+engine runs one campaign. The work between campaigns, such as building a
+corpus from the outputs of an earlier scan, is done by hand by the
+operating agent.
 
 The notation below came out of planning a nested campaign, where the pairs
-selected by one scan become one side of the next. We wanted one page that a
-person can read and that an agent can carry out.
+selected by one scan become one side of the next. We wanted to be able to
+write short descriptions that a person can read and that an agent can carry
+out.
 
-\begin{tcolorbox}[colback=pfblock!4,colframe=pfblock,boxrule=0.6pt,arc=2pt,
-  left=6pt,right=6pt,top=4pt,bottom=4pt,title=Four goals{,} in this order,
-  fonttitle=\bfseries]
+We had four goals in order of increasing ambition:
 \begin{enumerate}
 \item \textbf{Pleasing to read.} A language that suits those of us who set up
 and use Pathfinder instances, and that we can show to people who do not use
@@ -83,7 +78,6 @@ description, and two runs of the same description do the same work.
 \item \textbf{Programmable by agents.} Agents write descriptions themselves,
 within budgets and gates they cannot remove.
 \end{enumerate}
-\end{tcolorbox}
 
 This note serves the first two goals and prepares the third.
 
@@ -91,14 +85,14 @@ This note serves the first two goals and prepares the third.
 
 \subsection{Objects}
 
-A deployment is a graph that is built, weighted, cut and researched.
+A deployment consists in the following:
 \begin{itemize}
-\item A \textbf{corpus} is a set of vertices of one type: papers, problems,
-primitives, goals of a proof.
-\item A \textbf{question} is what is asked of an edge. It names its two
+\item two \textbf{corpora} where each corpus is a set of vertices of one type:
+papers, problems, primitives, goals of a proof.
+\item a \textbf{question} is what is asked of an edge. It names its two
 sides, a relation between them and a criterion of interest.
-\item The \textbf{candidate graph} has an edge for every pair of which a
-question is asked. It may be complete, as a grid is, or sparse.
+\item A \textbf{candidate graph} with an edge for every pair of which a
+question is asked. It may be complete, or sparse.
 \item A \textbf{weighting} is the result of a scan: under one question, each
 edge gets a score and a short text, its connexion.
 \item A \textbf{note} is the result of research on an edge. It carries a
@@ -412,7 +406,7 @@ new leads.
 # statarb drip
 corpora
   H : strategy card
-    from      the house: 8 cards and their documents
+    from      the house: 10 cards and their documents
     grows by  cards(Notes)
   Queue : paper
     from      arxiv q-fin
@@ -710,11 +704,71 @@ HOLD are not comparable.
 \item \textbf{Operations.} Engine version, freezing, resuming, accepting a
 changed corpus.
 \item \textbf{Where outputs may go.} Confidentiality, and human signature.
+\item \textbf{How a scan is cut into calls.} By pair or by row, as
+Section~\ref{sec:row} explains.
 \end{enumerate}
 
 Items 1, 2, 4 and 8 are partly answered by the declarations of
 Section~\ref{sec:language}. The rest belongs to the runner's side,
-described next.
+described after the next subsection.
+
+\subsection{By pair or by row}\label{sec:row}
+
+The text \texttt{scan(G, Q)} says which edges are weighted and under which
+question. It does not say how the work is cut into calls to a model. Take a
+graph between papers and strategy cards. There are three ways to scan it.
+
+\begin{description}[leftmargin=2.2cm,style=nextline]
+\item[By pair]
+One call per edge. The agent sees one paper and one card, and returns a
+score and a connexion. The engine scans this way.
+\item[By row]
+One call per paper, with every card in view. The agent returns only the
+edges worth keeping, each with its score and connexion, and says nothing of
+the others.
+\item[By context]
+One call for a batch of papers, with the cards as background. The agent
+returns one score per paper and names no card. The statarb drip scans this
+way today.
+\end{description}
+
+A scan by context is a complete scan in disguise while the cards are few:
+the agent does see every pair. It stops being one when the cards no longer
+fit in the prompt and a selection of them is shown. The graph then has to be
+written down, and the choice is between pair and row.
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+ & By pair & By row \\
+\midrule
+Calls for $n$ papers and $m$ cards & $n \times m$ & $n$ \\
+What the agent compares & nothing & the cards with one another \\
+``No card fits this paper'' & inferred, $m$ low scores & said in one call \\
+A score depends on & its two ends only & the other cards shown too \\
+A new card & adds edges, changes none & old rows are no longer comparable \\
+Attention to each edge & full & shared across the row \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With 20 papers a day and 100 cards, a scan by pair makes 2,000 calls a day
+and a scan by row makes 20. The reading is about the same in total, since an
+empty pair is dismissed quickly in either mode. The difference is the fixed
+cost of a call, and on a subscription calls are the scarce resource.
+
+A scan by pair suits a campaign run once, where each edge must stand on its
+own: the first scan of the qaf campaign is one. A scan by row suits a steady
+flow against a side made of close variants, where choosing among them is the
+point: the statarb drip is one. Beyond a few hundred cards a row no longer
+gets even attention. The remedy is nesting: scan papers against families of
+cards, cut, then scan each surviving pair against the cards of its family.
+
+The reader's text is the same in all three modes: same corpora, same
+question, same graph. The weights are not the same, since a score by row
+depends on the rest of the row. The mode is therefore policy, and the
+runner's record must state it. Two runs of one text in different modes are
+two different weightings.
 
 \section{Two levels: the reader's text and the runner's record}
 
