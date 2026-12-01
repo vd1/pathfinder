@@ -5,6 +5,7 @@
 \usepackage{lmodern}
 \usepackage{enumitem}
 \usepackage{booktabs}
+\usepackage{tikz}
 \usepackage[hidelinks]{hyperref}
 \setlist{itemsep=2pt,topsep=4pt}
 \frenchspacing
@@ -18,7 +19,8 @@
 
 \begin{abstract}
 We write every Pathfinder deployment in the same short abstract notation:
-corpora, questions and candidates are declared first, then a pipeline
+corpora, questions and a graph of candidates are declared first, then a
+pipeline
 consisting of a few verbs is described. We show how a dozen deployments fit
 in about fifteen lines each, and
 their differences show at a glance. We then say what the notation leaves
@@ -57,25 +59,26 @@ This note serves the first two goals and prepares the third.
 
 \subsection{Objects}
 
-There are five kinds of object.
+A deployment is a graph that is built, weighted, cut and researched.
 \begin{itemize}
-\item A \textbf{corpus} is a set of items of one type: papers, problems,
+\item A \textbf{corpus} is a set of vertices of one type: papers, problems,
 primitives, goals of a proof.
-\item A \textbf{question} is what is asked of a pair. It names its two sides,
-a relation between them and a criterion of interest.
-\item \textbf{Candidates} are the pairs of which a question is asked. They
-are built from corpora, and are not always a full grid.
-\item \textbf{Pairs} are candidates ranked by a scan under a question.
-\item \textbf{Notes} are the results of research on pairs. Each carries a
+\item A \textbf{question} is what is asked of an edge. It names its two
+sides, a relation between them and a criterion of interest.
+\item The \textbf{candidate graph} has an edge for every pair of which a
+question is asked. It may be complete, as a grid is, or sparse.
+\item A \textbf{weighting} is the result of a scan: under one question, each
+edge gets a score and a short text, its connexion.
+\item A \textbf{note} is the result of research on an edge. It carries a
 verdict.
 \end{itemize}
 
 A description has four declarations and then the pipeline.
 
 \begin{verbatim}
-corpora      what the items are
-questions    what is asked of a pair
-candidates   which pairs are asked
+corpora      the vertices
+questions    what is asked of an edge
+graph        which edges are candidates
 pipeline     what is done, in order
 \end{verbatim}
 
@@ -105,9 +108,9 @@ or derived corpus is known only after a cut.
 
 Three rules follow from the declarations.
 \begin{enumerate}
-\item \textbf{A grid is typed.} If \texttt{Sel : pair(Q, A)} then
-\texttt{Sel x F} is a collision of triples. A runner can refuse a step
-whose corpus is not yet filled.
+\item \textbf{Edges are typed.} If \texttt{Sel : edge(U, A)} then an edge of
+\texttt{Sel x F} joins three things. A runner can refuse a step whose corpus
+is not yet filled.
 \item \textbf{A derived corpus states its rendering.} What the next scan
 sees of a pair or a note is a choice, and it decides the result.
 \item \textbf{Visibility propagates.} Anything derived from a private corpus
@@ -130,51 +133,117 @@ stay in the policy, under the same name and with a revision.
 
 Three rules follow.
 \begin{enumerate}
-\item \textbf{A scan names its question.} The same candidates under another
-question are another scan, with other scores.
+\item \textbf{A scan names its question.} The same graph under another
+question is another weighting, with other scores.
 \item \textbf{A question is typed.} A question of type \texttt{(U, A)} cannot
-be asked of \texttt{Sel x F}.
+be asked of an edge of \texttt{Sel x F}.
 \item \textbf{A question may have one side.} ``Is this item in scope?'' is a
-question about one item. An intake layer is a deployment whose questions all
-have one side.
+question about one vertex. An intake layer is a deployment whose questions
+all have one side, and which has no graph.
 \end{enumerate}
 
 Research may sharpen the question it was given, or replace it. A note states
 the question it answers.
 
-\subsection{Candidates}
+\subsection{The candidate graph}
 
 Two corpora do not determine the work. One deployment scores every cell of
-the grid, another each unordered pair once, another only the links that
-someone nominated. The candidates block names the set of pairs and says how
-it is built.
+a grid, another each unordered pair once, another only the links that
+someone nominated. In every case the candidates form a graph, and the graph
+block says how it is built.
 
 \begin{verbatim}
-candidates
-  C = U x A                          every cell of the grid
-  C = pairs(Z)                       unordered pairs of distinct items
-  C = links(B, P) by nomination      only the links someone proposed
-  C = join(N, Z) on key              matched by a shared key
-  C = import(...)                    brought in from elsewhere
+graph
+  G = U x A                          complete bipartite: the grid
+  G = pairs(Z)                       complete, on one set of vertices
+  G = links(B, P) by nomination      sparse: the links someone proposed
+  G = join(N, Z) on key              an edge where two items share a key
+  G = import(...)                    edges brought in from elsewhere
 \end{verbatim}
 
-The size of the candidate set is the number of scan calls, so the cost of a
-scan can be read from the description.
+The number of edges is the number of scan calls, so the cost of a scan can
+be read from the description.
+
+Whatever its start, the graph ends sparse: a scan weights the edges and a
+cut removes most of them (Figure~\ref{fig:graph}). The grid is only the
+complete graph, and has no special status.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=0.8cm,
+  v/.style={circle,draw,inner sep=1pt,minimum size=6mm,font=\scriptsize},
+  e/.style={draw,rounded corners=2pt,inner sep=2pt,minimum height=5mm,
+            font=\scriptsize}]
+\begin{scope}
+  \foreach \i in {1,2,3} \node[v] (u\i) at (0,-\i) {$u_\i$};
+  \foreach \j in {1,2,3,4} \node[v] (a\j) at (2.2,0.5-\j) {$a_\j$};
+  \foreach \i in {1,2,3} \foreach \j in {1,2,3,4} \draw[gray] (u\i)--(a\j);
+  \node[font=\small] at (1.1,-4.5) {$G_1 = U \times A$};
+\end{scope}
+\begin{scope}[xshift=4.6cm]
+  \foreach \i in {1,2,3} \node[v] (u\i) at (0,-\i) {$u_\i$};
+  \foreach \j in {1,2,3,4} \node[v] (a\j) at (2.2,0.5-\j) {$a_\j$};
+  \draw[very thick] (u1)--(a1);
+  \draw[very thick] (u2)--(a3);
+  \draw[thick] (u3)--(a4);
+  \draw[thick] (u1)--(a3);
+  \node[font=\small] at (1.1,-4.5) {scan, then cut};
+\end{scope}
+\begin{scope}[xshift=9.6cm]
+  \node[e] (s1) at (0,-0.8) {$u_1a_1$};
+  \node[e] (s2) at (0,-1.6) {$u_1a_3$};
+  \node[e] (s3) at (0,-2.4) {$u_2a_3$};
+  \node[e] (s4) at (0,-3.2) {$u_3a_4$};
+  \foreach \k in {1,2,3} \node[v] (f\k) at (2.6,-0.5-\k) {$f_\k$};
+  \foreach \i in {1,2} \foreach \k in {1,2} \draw[gray] (s\i)--(f\k);
+  \draw[gray] (s3)--(f2); \draw[gray] (s4)--(f3);
+  \node[font=\small] at (1.3,-4.5) {$G_2$: edges become vertices};
+\end{scope}
+\end{tikzpicture}
+\caption{A candidate graph, its cut, and nesting. Left: every use case
+against every primitive. Middle: the edges that survive the scan and the
+cut. Right: each surviving edge is a vertex of the next graph, joined to the
+papers that bear on its use case.}
+\label{fig:graph}
+\end{figure}
+
+\paragraph{Cuts.} A cut keeps a subgraph, and says by which rule.
+\begin{verbatim}
+  cut above t         every edge scoring more than t
+  cut top k           the k best edges overall
+  cut top k per U     the k best edges at each vertex of U
+  cut matching        no vertex used twice
+  cut sample k        k edges drawn at random, with a recorded seed
+  cut by hand         a person chooses, and the choice is recorded
+\end{verbatim}
+The rules differ in what they leave. A cut above a threshold can leave a
+use case with no edge at all. A cut per vertex gives an answer on every use
+case.
+
+\paragraph{Nesting.} The selected edges of one graph become vertices of the
+next. In the nested qaf campaign, an edge between a use case and a primitive
+becomes a vertex, and is joined to finance papers.
+
+\paragraph{Growth.} Feedback changes the graph between iterations. Leads add
+vertices. Nominations add edges. Precedents remove edges. When a corpus
+grows, the weights already computed may go stale: statarb refreshes a
+bounded batch of them after each new card.
 
 \subsection{Verbs}
+
+The verbs are maps between graphs.
 
 \begin{center}
 \begin{tabular}{ll}
 \toprule
-\texttt{scan(C, Question)} & score every candidate cheaply, from the rendered
-items \\
-\texttt{cut} & keep some pairs: \texttt{by hand}, \texttt{top k} or
-\texttt{sample k} \\
-\texttt{research(pairs)} & rounds of work with an independent verifier,
-giving notes \\
-\texttt{rate}, \texttt{paper} & blind rating; write-up \\
+\texttt{scan(G, Question)} & graph to weighted graph: a score and a connexion
+on every edge \\
+\texttt{cut} & weighted graph to subgraph, by a stated rule \\
+\texttt{research(edges)} & subgraph to notes: rounds of work with an
+independent verifier \\
+\texttt{rate}, \texttt{paper} & blind rating of a note; write-up \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
-\texttt{X += f(notes)} & outputs fed back into a corpus or a candidate set \\
+\texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\
 \bottomrule
 \end{tabular}
@@ -200,10 +269,10 @@ questions
   Apply : (Q, P)  "Can method q be applied to workload p, how, and to
                    what effect?"
                   interest: from q's point of view and from p's
-candidates
-  C = Q x P
+graph
+  G = Q x P
 pipeline
-  grade(C, Apply) -> WIN | HOLD | PARK | DROP
+  grade(G, Apply) -> WIN | HOLD | PARK | DROP
 \end{verbatim}
 
 \begin{verbatim}
@@ -211,10 +280,10 @@ pipeline
 questions
   Best : (Q, P)  "What is the most interesting contribution this pair
                   supports, from its sources alone?"
-candidates
-  C = import(v3 grades, 29)                              # no grid, no scan
+graph
+  G = import(v3 grades, 29)                              # no scan
 pipeline
-  research(C, Best, sources only, no search)
+  research(G, Best, sources only, no search)
       -> DRAFT 23 | PAUSE 5 | PAUSE-ON-ITERATE 1
   paper(DRAFT); review(2 reviewers); actionability
 \end{verbatim}
@@ -226,10 +295,10 @@ corpora
   P : paper = arxiv("agentic cooperation", 10)           fixed
 questions
   Connexion : (Q, P)  "Do these two papers have a publishable connexion?"
-candidates
-  C = Q x P                                              # 100
+graph
+  G = Q x P                                              # 100
 pipeline
-  scan(C, Connexion); cut -> 14
+  scan(G, Connexion); cut above 1,500 -> 14
   research(14, web search) -> paper -> 5 accepted
   experiment: Q += accepted papers; run again
   experiment: extend(accepted) -> second generation
@@ -243,10 +312,10 @@ corpora
 questions
   Help : (Q, P)  "Can method p help with problem q?"
                  interest: names the inputs that would make it actionable
-candidates
-  C = Q x P                                              # 192
+graph
+  G = Q x P                                              # 192
 pipeline
-  scan(C, Help); cut -> 20
+  scan(G, Help); cut top 20
   research(20, web search) -> account: DRAFT 9 | PAUSE 11
   edit; actionability; release(bundle)
 \end{verbatim}
@@ -256,23 +325,25 @@ pipeline
 corpora
   H     : strategy card  = house(8 cards + documents)    fixed, extended
   Queue : paper          = stream(arxiv q-fin)           open
-  Notes : note(paper, H) = research(...)                 derived
+  Notes : note(paper, card) = research(...)              derived
   Leads : paper | search = leads(Notes)                  derived
 questions
-  Trade : (paper, H)  "Does this paper improve or challenge one of our
-                       strategies, or suggest a new one?"
-                      interest: tradable with accessible data
-candidates
-  C = each paper of Queue, against H as a whole
+  Trade : (paper, card)  "Does this paper improve or challenge this
+                          strategy, or suggest a new one beside it?"
+                         interest: tradable with accessible data
+graph
+  G = Queue x H, incrementally           # bipartite: papers against cards
+      a new paper: scored against every card, in one call
+      a new card:  earlier scores go stale; a bounded batch is rescored
 pipeline
   every day:
     Queue += resolve(Leads)              # becomes a paper, or is dropped
-    Queue = rescore(C, Trade)
+    scan(G, Trade) -> one score per paper
     for paper in top(Queue, 5):
-      Notes += research(paper, H)
+      Notes += research(paper, H)        # the note names its parent card
       code -> backtest -> review -> paper-trade (frozen)
     Leads += leads(Notes)                # up to 15 a day
-    H += cards(Notes)                    # finished investigations
+    H += cards(Notes)                    # one card per finished investigation
 \end{verbatim}
 
 \begin{verbatim}
@@ -282,7 +353,7 @@ corpora
   P : paper = candidates(36 | 147)                       fixed, extended
 questions
   Explain : (B, P)  "Can published paper p explain step b of the proof?"
-candidates
+graph
   L = links(B, P) by nomination                          # 164 of 882
 pipeline
   repeat:
@@ -301,10 +372,10 @@ corpora
 questions
   Cross : (Z, Z)  "Is there a new or improved quantum algorithm at the
                    crossing of these two papers?"
-candidates
-  C = pairs(Z)                                           # 8,385
+graph
+  G = pairs(Z)                                           # 8,385
 pipeline
-  scan(C, Cross); cut
+  scan(G, Cross); cut
   for pair: novelty check, co-citers, prefetch
       -> rescan, formulate the question
   research -> note -> rate(blind, two models) -> paper -> release
@@ -315,11 +386,11 @@ pipeline
 # qap-atlas
 corpora
   A          : primitive  = 42 cards                     fixed
-  Precedents : pair(A, A) = found in research            derived
+  Precedents : edge(A, A) = found in research            derived
 questions
   Compose : (A, A)  "Do these two primitives compose?"
                     interest: gives a new algorithm or a new primitive
-candidates
+graph
   Frame = eligible(pairs(A)) - Precedents                # 67 at pilot 22
 pipeline
   repeat pilot:
@@ -337,11 +408,11 @@ corpora
 questions
   Useful : (Q, A)  "Would primitive a make quantum useful for
                     calculation q?"
-candidates
-  C = Q x A                                              # 462
+graph
+  G = Q x A                                              # 462
 pipeline
-  triage(C) by an external tool
-  scan(C, Useful)                                        # not run
+  triage(G) by an external tool
+  scan(G, Useful)                                        # not run
   A += gaps where the cards are silent                   # planned
 \end{verbatim}
 
@@ -352,9 +423,9 @@ corpora
   A     : primitive     = 42 cards                       fixed      public
   Zoo   : algorithm     = campaign(nobel).Z              fixed      public
   F     : finance paper = collect(for U in Sel)          collected  public
-  Sel   : pair(U, A)    = cut(scan(C1, Fit))             derived    private
+  Sel   : edge(U, A)    = cut(scan(G1, Fit))             derived    private
           render = use case + primitive + connexion
-  Notes : note(Sel, F)  = research(C2, Adds)             derived    private
+  Notes : note(Sel, F)  = research(G2, Adds)             derived    private
           render = claim + verdict
 questions
   Fit  : (U, A)       "Could primitive a do real work in use case u, and
@@ -368,21 +439,21 @@ questions
   Impl : (Notes, Zoo) "Does algorithm z implement the improvement claimed
                        in this note?"
                       interest: names a published algorithm and its cost
-candidates
-  C1 = U x A                                             # 924
-  C2 = Sel x F
-  C3 = join(Notes, Zoo) on primitive
+graph
+  G1 = U x A                                             # 924
+  G2 = Sel x F                              # edges of G1 as vertices
+  G3 = join(Notes, Zoo) on primitive
 pipeline
-  scan(C1, Fit); cut by hand -> Sel
+  scan(G1, Fit); cut by hand -> Sel
   table(U, F)
-  scan(C2, Adds); cut by hand; research -> Notes
-  scan(C3, Impl); cut by hand; research
+  scan(G2, Adds); cut by hand; research -> Notes
+  scan(G3, Impl); cut by hand; research
   report
 \end{verbatim}
 
 \subsection{Intake layers}
 
-An intake layer has one-sided questions and therefore no candidates block.
+An intake layer has one-sided questions and therefore no graph.
 
 \begin{verbatim}
 # agQSL vendor side
@@ -426,17 +497,22 @@ pipeline
 
 \begin{enumerate}
 \item \textbf{Each deployment fits in about fifteen lines.} The question,
-the candidates, the cut and the loop are visible at once.
+the graph, the cut and the loop are visible at once.
 \item \textbf{The two families differ by their questions.} An intake layer
-asks one-sided questions and has no candidates. This is the earlier remark
+asks one-sided questions and has no graph. This is the earlier remark
 that an intake layer is an engine deployment waiting for a question, read
 off the notation.
-\item \textbf{The cost of a scan is readable.} It is the size of the
-candidate set: 924 for the first qaf scan, 8,385 for nobel, 164 for
-proofTree where the grid would be 882.
-\item \textbf{Feedback is one construct.} Reinjection in the 10x10 pilot,
-leads in statarb, new goals in proofTree, removed precedents in qap-atlas
-and nesting in qaf are all a corpus built from outputs. The table needed two
+\item \textbf{The cost of a scan is readable.} It is the number of edges:
+924 for the first qaf scan, 8,385 for nobel, 164 for proofTree where the
+grid would be 882.
+\item \textbf{Every deployment is one kind of object.} A complete bipartite
+graph in qaf and julien-2, a complete graph on one set in nobel and
+qap-atlas, a sparse graph of nominated links in proofTree, a bipartite graph
+growing on both sides in statarb.
+\item \textbf{Feedback is growth of the graph.} Reinjection in the 10x10
+pilot, leads in statarb and new goals in proofTree add vertices. Nominated
+links add edges. Precedents in qap-atlas remove edges. Nesting in qaf turns
+edges into vertices. The table needed two
 columns and a paragraph to say so.
 \item \textbf{Oddities stand out.} canon has no scan. qap-atlas samples
 where the others scan. statarb has two feedback paths, into its queue and into its house context.
@@ -453,8 +529,8 @@ reading in canon and code with a backtest in statarb.
 \begin{enumerate}
 \item \textbf{The full question.} The questions block carries one line.
 The prompt asked of each pair and its rubric are longer, and are revised.
-\item \textbf{Who decides.} Every \texttt{cut} must say \texttt{by hand},
-\texttt{top k} or \texttt{sample k}.
+\item \textbf{Who decides.} Every \texttt{cut} must state its rule. Several
+descriptions above still say \texttt{cut} alone.
 \item \textbf{The research scheme.} Peers, the verifier's model family,
 rounds, repairs, and whether search is on.
 \item \textbf{Rendering.} Abstract or full text, and the form of a pair or a
@@ -480,7 +556,7 @@ them on two levels.
 
 \begin{description}[leftmargin=2.2cm,style=nextline]
 \item[The reader's text]
-What a person writes and shows: corpora, questions, candidates, pipeline. It
+What a person writes and shows: corpora, questions, graph, pipeline. It
 stays short. It contains no version, no seed and no file path.
 \item[The runner's record]
 What execution adds: the version of every item, the revision of each prompt,
@@ -495,7 +571,7 @@ gates. A reader does not need it. A runner cannot start without it.
 Three consequences follow.
 \begin{enumerate}
 \item \textbf{Every requirement has a home.} A demand for precision either
-changes the reader's text, as candidates and questions did, or goes to the
+changes the reader's text, as the graph and the questions did, or goes to the
 runner's record, as versions and tie-breaking do. The text stays short
 because the record takes the rest.
 \item \textbf{Runs can be compared.} Two records of one text show what
@@ -514,7 +590,7 @@ A deployment file would hold the reader's text and the policy.
 \begin{verbatim}
 corpora      # as above
 questions    # as above
-candidates   # as above
+graph        # as above
 pipeline     # as above
 policy       # full prompts and rubrics, research scheme, models,
              # budgets, gates, confidentiality
@@ -551,9 +627,10 @@ through its own adapter.
 \item What does the engine already expose for the steps between campaigns,
 and what would a runner have to add?
 \item Is \texttt{research} one verb with parameters, or several verbs?
-\item A pair and its assessment are different things: the same pair gets
-another connexion and another score under another question. Should a scan
-result be its own type, keyed by pair and question?
+\item When a corpus grows, which weights are refreshed, and in what order?
+statarb has a rule for this. Should the language state one?
+\item Is a graph over three corpora ever needed, or do edges as vertices
+cover every case?
 \item How does a runner record a human cut so that a rerun gives the same
 pipeline?
 \item Can two descriptions be compared mechanically, for example to say that
