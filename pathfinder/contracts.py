@@ -56,6 +56,11 @@ SCHEMAS = {
             "kind": {"enum": ["notation", "background", "unclear", "meaning", "claim", "open-finding"]},
             "where": {"type": ["string", "null"]}, "issue": {"type": "string"}, "fix": {"type": ["string", "null"]}}}},
         "clear": {"type": "boolean"}}},
+    "build_verify": {"type": "object", "required": ["decision"], "properties": {
+        "decision": {"enum": ["ACCEPT", "ITERATE", "PAUSE"]},
+        "reason": {"type": ["string", "null"]}, "action": {"type": ["string", "null"]}}},
+    "build_brief_review": {"type": "object", "required": ["decision"], "properties": {
+        "decision": {"enum": ["ACCEPT", "CORRECT"]}, "action": {"type": ["string", "null"]}}},
     "presentation_claims": {"type": "object", "required": ["items"], "properties": {
         "items": {"type": "array", "items": {"type": "object", "required": ["id", "decision"], "properties": {
             "id": {"type": "string"}, "decision": {"enum": ["confirmed", "introduced", "presentation", "dismissed"]},

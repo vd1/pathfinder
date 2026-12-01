@@ -4,7 +4,9 @@ or of one actor of a stage, without the stage knowing.
     "routes": {"peer": {"backend": "codex", "model": "gpt-6-astra", "effort": "medium"},
                "edit/pce-critic": {"backend": "claude", "model": "claude-opus-5", "effort": "medium"}}
 
-A key is a stage ("peer") or a stage and actor ("edit/pce-critic"); the stage-and-actor key wins. A route
+A key is a stage ("peer") or a stage and actor ("edit/pce-critic"); the stage-and-actor key wins. A build
+stage's roles without a route of their own follow peer (build), verify (build_verify) and consolidate
+(build_brief). A route
 names any of backend, model and effort; what it leaves out stays as the stage chose it. Routing happens once,
 in transport.execute, so every stage that builds a request is routed alike, and a routed call's receipt
 records the route (julien-2 ran research on codex and its assessor stages on claude: routes and
@@ -13,7 +15,9 @@ from __future__ import annotations
 import copy, dataclasses
 
 STAGES = ("scan", "peer", "consolidate", "verify", "ledger_review", "edit", "author", "review", "actionability", "novelty",
-          "present", "present_check", "present_lookup")
+          "present", "present_check", "present_lookup", "build", "build_verify", "build_brief")
+# a build stage's roles are the research agents: without a route of its own, each follows the research role it continues
+INHERITS = {"build": "peer", "build_verify": "verify", "build_brief": "consolidate"}
 BACKENDS = ("codex", "claude", "elm", "stub")
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 KEYS = ("backend", "model", "effort")
@@ -60,7 +64,7 @@ def _check(routes) -> None:
 def resolve(campaign, stage: str, actor: str | None):
     """(key, route) for a call, the stage-and-actor key before the stage key; None when no route applies."""
     routes = (campaign.raw or {}).get("routes") or {}
-    for key in (f"{stage}/{actor}", stage):
+    for key in (f"{stage}/{actor}", stage, *((INHERITS[stage],) if stage in INHERITS else ())):
         if key in routes:
             return key, routes[key]
     return None

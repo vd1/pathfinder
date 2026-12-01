@@ -97,6 +97,8 @@ def reply(campaign, request) -> str:
                            "missing": [], "overclaims": [], "previous": [], "queries": ["stub query"]})
     if stage == "scan":
         return json.dumps({"feasibility": 50, "gain": 50, "connexion": "stub", "rationale": "stub"})
+    if stage in ("build_brief", "build", "build_verify"):
+        return build_reply(campaign, request, settings, cwd)
     return "stub reply"
 
 
@@ -134,6 +136,41 @@ def pce_reply(campaign, role: str, prompt: str, verdict: str | None = None) -> s
                                          "findings": ["stub finding"], "feedback": "stub feedback",
                                          "evidence_change_requested": False})}
     return json.dumps({"files": out})
+
+
+def _nth(setting, n: int, default):
+    """A stub setting given once, or as a list read by position (1-based), its last entry repeating."""
+    if isinstance(setting, list):
+        return setting[min(n, len(setting)) - 1] if setting else default
+    return default if setting is None else setting
+
+
+def build_reply(campaign, request, settings, cwd) -> str:
+    """The build stage's roles: "build_product" ({file: text}, or a list of them by round; default: each declared
+    literal path), "build_verify" and "build_brief_review" (a decision, or a list by round or by review)."""
+    stage_dir = cwd / "build"
+    try:
+        state = json.loads((stage_dir / "build.json").read_text())
+    except (OSError, ValueError):
+        state = {}
+    if request.stage == "build_brief":
+        stage_dir.mkdir(exist_ok=True)
+        (stage_dir / "brief.md").write_text("# Builder's brief\n\nA stub brief: no endpoint was tried.\n")
+        return "stub brief written"
+    if request.stage == "build":
+        declared = ((campaign.raw or {}).get("build") or {}).get("product") or []
+        default = {p: "stub product\n" for p in declared if not any(ch in p for ch in "*?[")}
+        product = stage_dir / "product"
+        for name, text in _nth(settings.get("build_product"), state.get("round", 1), default).items():
+            (product / name).parent.mkdir(parents=True, exist_ok=True)
+            (product / name).write_text(text)
+        return "stub product written"
+    if ":brief" in request.identity:
+        decision = _nth(settings.get("build_brief_review"), state.get("brief_reviews", 0) + 1, "ACCEPT")
+        return json.dumps({"decision": decision, "action": "name the scripts by path" if decision == "CORRECT" else None})
+    decision = _nth(settings.get("build_verify"), state.get("round", 1), "ACCEPT")
+    return json.dumps({"decision": decision, "reason": "stub build verdict",
+                       "action": "stub next step" if decision == "ITERATE" else None})
 
 
 def execute(campaign, request) -> dict:

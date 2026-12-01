@@ -116,12 +116,13 @@ def pending(campaign) -> list[str]:
     if getattr(campaign, "_research_only", False):
         return [p for p in pairs if not Lock.holder(campaign.thread_dir(p))
                 and research.status(campaign, p).get("status") not in research.TERMINAL | {"BLOCKED", "HANDOFF"}]
-    from . import actionability, edit
+    from . import actionability, build, edit
     return [p for p in pairs if not Lock.holder(campaign.thread_dir(p))
             and research.status(campaign, p).get("status") not in {"BLOCKED", "HANDOFF"}
             and edit.status(campaign, p).get("status") != "blocked"
             and (research.status(campaign, p).get("status") not in research.TERMINAL
-                 or edit.status(campaign, p).get("status") != "done" or actionability.pending(campaign, p))]
+                 or edit.status(campaign, p).get("status") != "done" or actionability.pending(campaign, p)
+                 or build.pending(campaign, p))]
 
 
 def _work(campaign, pair_id):
@@ -141,6 +142,10 @@ def _work(campaign, pair_id):
                     if edited != "done" and not stop():
                         message = f"editor {edited}: {edit.status(campaign, pair_id).get('reason')}"
                         raise PairBlocked(message) if edited == "blocked" else RuntimeError(message)
+                from . import build
+                if build.pending(campaign, pair_id) and not stop():   # a stage stopped earlier resumes here
+                    stage = "build"
+                    build.run(campaign, pair_id, stop=stop)
                 from . import actionability
                 if actionability.pending(campaign, pair_id) and not stop():   # the end of the pipeline
                     stage = "actionability"
@@ -153,7 +158,7 @@ def _work(campaign, pair_id):
                 if gc.enabled(campaign):
                     gc.collect_thread(campaign, pair_id)
         except Exception as error:
-            error.stage = stage if stage in ("edit", "actionability") else research.status(campaign, pair_id).get("stage")
+            error.stage = stage if stage in ("edit", "build", "actionability") else research.status(campaign, pair_id).get("stage")
             raise
         return result
 

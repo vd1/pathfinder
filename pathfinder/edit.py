@@ -53,8 +53,11 @@ def run(campaign, pair_id: str, stop=lambda: False) -> str:
         if result == "done" and pce.enabled(campaign):
             result = _pce(campaign, pair_id, stop)
         if result == "done":
-            from . import consumer
-            consumer.run(campaign, pair_id)
+            from . import build, consumer
+            if build.pending(campaign, pair_id):     # the build stage comes first; it runs the consumer on acceptance
+                build.run(campaign, pair_id, stop)
+            elif not build.enabled(campaign) or build.status(campaign, pair_id).get("status") in ("none", "accepted"):
+                consumer.run(campaign, pair_id)
         return result
     except Refused as refused:
         _set(campaign, pair_id, status="stopped", reason=f"refused: {refused}"); return "stopped"

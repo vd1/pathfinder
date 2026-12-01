@@ -140,3 +140,287 @@ def results(campaign, unit: str) -> list[dict]:
 def latest(campaign, unit: str, sha: str | None) -> dict | None:
     """The result that counts for a candidate: the last one recorded against its hash."""
     return next((row for row in reversed(results(campaign, unit)) if row["candidate_sha256"] == sha), None)
+
+
+# --- the stage -----------------------------------------------------------------------------------------------
+#
+# After edit, for a thread that ended DRAFT: the consolidating role writes a builder's brief, the verifier
+# reviews it once, then rounds of proposer, check and verifier. The engine runs the check, once per round, on
+# the candidate the proposer left; the verifier reads the result. ACCEPT stands only when the latest result for
+# that exact candidate passed, and is otherwise recorded as overridden and taken as ITERATE. Status lives in
+# threads/<unit>/build/build.json: running, accepted, paused, blocked, stopped. A blocked or stopped stage
+# resumes at the step it reached; the runner takes a stopped one up again and leaves a blocked one to the
+# operator. The stage cannot change the research outcome, the note, its edit record, a frozen brief or its
+# own record: each is restored after a model call that changed it.
+
+DONE = {"accepted", "paused"}
+BRIEF = "build/brief.md"
+
+
+def status(campaign, unit: str) -> dict:
+    p = stage_dir(campaign, unit) / "build.json"
+    return json.loads(p.read_text()) if p.exists() else {"status": "none"}
+
+
+def _set(campaign, unit: str, **kw) -> dict:
+    from .thread import _atomic_write, _now
+    s = status(campaign, unit); before = dict(s); s.update(kw, updated=_now())
+    stage_dir(campaign, unit).mkdir(parents=True, exist_ok=True)
+    _atomic_write(stage_dir(campaign, unit) / "build.json", json.dumps(s, indent=1).encode())
+    events.transition(campaign, unit, "build", before, s)
+    return s
+
+
+def _eligible(campaign, unit: str) -> bool:
+    from . import edit, research
+    return (enabled(campaign) and research.status(campaign, unit).get("status") == "DRAFT"
+            and edit.status(campaign, unit).get("status") == "done")
+
+
+def pending(campaign, unit: str) -> bool:
+    """Enabled, the thread a DRAFT with its note edited, and the stage neither ended nor blocked."""
+    return _eligible(campaign, unit) and status(campaign, unit).get("status") not in DONE | {"blocked"}
+
+
+def _guarded(campaign, unit: str, frozen_brief: bool) -> dict:
+    d = campaign.thread_dir(unit)
+    names = ["status.json", "edited/edit.json", "edited/note.tex", "build/build.json", "build/checks.jsonl",
+             "build/verdicts.json"] + ([BRIEF] if frozen_brief else [])
+    return {name: (d / name).read_bytes() if (d / name).exists() else None for name in names}
+
+
+def _restore(campaign, unit: str, before: dict) -> list[str]:
+    from .thread import _atomic_write
+    d, changed = campaign.thread_dir(unit), []
+    for name, data in before.items():
+        now = (d / name).read_bytes() if (d / name).exists() else None
+        if now != data:
+            changed.append(name)
+            if data is None:
+                (d / name).unlink()
+            else:
+                _atomic_write(d / name, data)
+    return changed
+
+
+def _call(campaign, unit: str, stage: str, actor: str, tag: str, prompt: str, *, reads: bool, seconds: int,
+          schema: dict | None = None, frozen_brief: bool = True):
+    """One model call of the stage, with what the stage must not change restored after it."""
+    from . import transport
+    request = transport.ModelRequest(
+        identity=f"{unit}:{stage}:{tag}", prompt=prompt, model=campaign.model, tools=True, search=False,
+        cwd=campaign.thread_dir(unit), timeout=seconds, thread=unit, stage=stage, actor=actor, reads=reads, schema=schema)
+    before = _guarded(campaign, unit, frozen_brief)
+    try:
+        result = transport.execute(campaign, request)
+    finally:
+        changed = _restore(campaign, unit, before)
+        if changed:
+            _set(campaign, unit, restored=sorted(set(status(campaign, unit).get("restored") or []) | set(changed)))
+    if result["transport_failed"] or result.get("error") and schema is None:
+        raise transport.TransportFailed(unit, failure=result.get("failure"))
+    return request, result
+
+
+def _history(campaign, unit: str) -> str:
+    """Each earlier round: what the check found and what the verifier decided."""
+    verdicts_file = stage_dir(campaign, unit) / "verdicts.json"
+    verdicts = json.loads(verdicts_file.read_text()) if verdicts_file.exists() else []
+    checks = {r["round"]: r for r in results(campaign, unit)}                # the latest check of each round
+    current, out = status(campaign, unit).get("round", 1), []
+    for n in range(1, current):
+        check, verdict = checks.get(n), next((v for v in reversed(verdicts) if v["round"] == n), None)
+        lines = [f"### round {n}"]
+        lines.append(f"Check: {'passed' if check['passed'] else 'did not pass'}. {check['summary']}" if check
+                     else "Check: not run, the product lacked declared files.")
+        if verdict:
+            lines.append(f"Reviewer: {verdict['decision']}"
+                         + (" (not taken: the check had not passed on that product)" if verdict.get("overridden") else "")
+                         + f". {verdict.get('reason') or ''}".rstrip())
+            if verdict.get("action"):
+                lines.append(f"Asked for: {verdict['action']}")
+        out.append("\n".join(lines))
+    return "\n\n".join(out) or "None: this is the first round."
+
+
+def _recent(text: str) -> str:
+    """The stage's history shortened: the last two rounds in full, a count of the ones before."""
+    rounds = text.split("### round ")
+    if len(rounds) <= 3:
+        return text
+    return f"({len(rounds) - 3} earlier rounds omitted; see build/verdicts.json and build/checks.jsonl)\n\n### round " \
+           + "### round ".join(rounds[-2:])
+
+
+def _values(campaign, unit: str) -> dict:
+    s = status(campaign, unit)
+    return {"PRODUCT": settings(campaign).get("description") or "the deployment's product",
+            "BRIEF": BRIEF, "NOTE": "edited/note.tex", "PRODUCT_DIR": str(product_dir(campaign, unit).resolve()),
+            "DECLARED": ", ".join(_declared(campaign)), "ROUND": s.get("round", 1),
+            "ROUNDS": rounds(campaign) + int(s.get("grant") or 0)}
+
+
+def _context(campaign, unit: str, stage: str, role: str, extra: list, **values) -> str:
+    from . import context
+    from .thread import _prompt
+    d = campaign.thread_dir(unit)
+    task = "## your task\n\n" + _prompt(campaign, role, **{**_values(campaign, unit), **values})
+    sections = [context.Section("builder's brief", path=d / BRIEF), context.Section("accepted note", path=d / "edited" / "note.tex"),
+                *extra, context.Section("", text=task, keep=True)]
+    return context.build(campaign, stage, [s for s in sections if s.path is None or s.path.exists()],
+                         tools=True, cwd=d, unit=unit)
+
+
+def _seconds(campaign, name: str, like: str, default: int) -> int:
+    allowances = campaign.allowances or {}
+    return int(allowances.get(name, allowances.get(like, default)))
+
+
+def run(campaign, unit: str, stop=lambda: False) -> str:
+    """The stage for one unit, resuming at the step it reached. "skipped" when the campaign has no build stage,
+    the thread is not a DRAFT or its note is not edited."""
+    from . import transport
+    from .admission import Refused
+    from .thread import Stopped, OVERSIZE_FAILURE
+    if not _eligible(campaign, unit):
+        return "skipped"
+    if status(campaign, unit).get("status") in DONE:
+        return status(campaign, unit)["status"]
+    try:
+        _declared(campaign)
+        outcome = _run(campaign, unit, stop)
+    except ValueError as error:
+        return _set(campaign, unit, status="blocked", reason=f"configuration: {error}")["status"]
+    except Stopped:
+        return _set(campaign, unit, status="stopped", reason="stop requested")["status"]
+    except Refused as refused:
+        return _set(campaign, unit, status="stopped", reason=f"refused: {refused}")["status"]
+    except transport.PromptTooLarge as error:
+        return _set(campaign, unit, status="blocked", reason=str(error), failure=OVERSIZE_FAILURE)["status"]
+    except transport.TransportFailed as failed:
+        _set(campaign, unit, status="stopped", reason=transport.stopped_reason(failed.failure), failure=failed.failure)
+        raise
+    if outcome == "accepted":
+        from . import consumer
+        consumer.run(campaign, unit)                 # what follows acceptance is the deployment's
+    return outcome
+
+
+def _run(campaign, unit: str, stop) -> str:
+    from . import context, contracts
+    from .thread import _atomic_write, _check, _now
+    d, stage = campaign.thread_dir(unit), stage_dir(campaign, unit)
+    product_dir(campaign, unit).mkdir(parents=True, exist_ok=True)
+    proposer = campaign.peers[0]
+    s = status(campaign, unit)
+    s = _set(campaign, unit, status="running", step=s.get("step") or "brief", round=s.get("round") or 1,
+             reason=None, failure=None,
+             note_sha256=s.get("note_sha256") or hashlib.sha256((d / "edited" / "note.tex").read_bytes()).hexdigest())
+
+    def end(state: str, reason: str, **kw) -> str:
+        return _set(campaign, unit, status=state, reason=reason, **kw)["status"]
+
+    def judged(role: str, contract: str, tag: str, extra: list) -> dict | None:
+        """A verifier's reply read under its contract, repaired at most once; None when it stays unreadable."""
+        prompt = _context(campaign, unit, "build_verify", role, extra)
+        request, result = _call(campaign, unit, "build_verify", "verifier", tag, prompt, reads=True,
+                                seconds=_seconds(campaign, "build_verify_seconds", "verify_seconds", 600),
+                                schema=contracts.SCHEMAS[contract])
+        value, result = contracts.ensure(campaign, request, result, contract)
+        if value is None:
+            from . import transport
+            if result.get("transport_failed"):
+                raise transport.TransportFailed(unit, failure=result.get("failure"))
+            end("blocked", f"contract: {role}: {(result.get('error') or '').removeprefix('contract: ')}", failure=result.get("failure"))
+        return value
+
+    def next_round(action: str, why: str) -> str | None:
+        if s["round"] >= rounds(campaign) + int(s.get("grant") or 0):
+            return end("paused", f"rounds exhausted: {why}", action=action)
+        _set(campaign, unit, round=s["round"] + 1, step="propose", action=action, checked_sha256=None)
+        return None
+
+    while True:
+        _check(stop)
+        s = status(campaign, unit)
+        step = s["step"]
+        if step == "brief":
+            correction = ("\nA reviewer read your earlier brief, which is still at that path, and asks for these "
+                          f"corrections. Make them in place:\n{s['correction']}\n") if s.get("correction") else ""
+            prompt = _context(campaign, unit, "build_brief", "build_brief", [], CORRECTION=correction)
+            _call(campaign, unit, "build_brief", proposer, f"brief:{s.get('brief_reviews', 0)}", prompt, reads=False,
+                  seconds=_seconds(campaign, "build_brief_seconds", "consolidate_seconds", 900), frozen_brief=False)
+            if not (d / BRIEF).is_file() or not (d / BRIEF).read_text(errors="replace").strip():
+                return end("blocked", "the brief's author wrote no build/brief.md")
+            _set(campaign, unit, step="brief_review")
+        elif step == "brief_review":
+            v = judged("build_brief_review", "build_brief_review", f"brief-review:{s.get('brief_reviews', 0)}", [])
+            if v is None:
+                return "blocked"
+            if v["decision"] == "ACCEPT":
+                _set(campaign, unit, step="propose", correction=None,
+                     brief_sha256=hashlib.sha256((d / BRIEF).read_bytes()).hexdigest())
+            elif s.get("brief_reviews", 0) >= 1:                  # corrected once already
+                return end("paused", f"the builder's brief was refused twice: {v.get('action')}")
+            else:
+                _set(campaign, unit, step="brief", brief_reviews=1, correction=v.get("action") or "")
+        elif step == "propose":
+            task = (f"Your task this round: {s['action']}" if s.get("action")
+                    else "Your task this round: build the product from the brief and the note.")
+            prompt = _context(campaign, unit, "build", "build",
+                              [context.Section("rounds so far", text=_history(campaign, unit), project=_recent)], TASK=task)
+            _, result = _call(campaign, unit, "build", proposer, f"round:{s['round']}", prompt, reads=False,
+                              seconds=_seconds(campaign, "build_seconds", "edit_seconds", 900))
+            (stage / f"builder-{s['round']}.md").write_text(result.get("text") or "")
+            _set(campaign, unit, step="check")
+        elif step == "check":
+            sha = candidate(campaign, unit)
+            if sha is None:
+                missing = "the product lacks declared files: " + ", ".join(files(campaign, unit)[1])
+                outcome = next_round(f"Write the missing files. {missing}", missing)
+                if outcome:
+                    return outcome
+                continue
+            known = latest(campaign, unit, sha)
+            if known is None or known["round"] != s["round"]:    # a result of this round on this candidate is kept
+                try:
+                    known = run_check(campaign, unit, s["round"])
+                except CheckFailed as failed:                    # the deployment's failure: no round is used
+                    return end("blocked", f"check: {failed}")
+            if known["final"]:
+                return end("paused", f"final check result: {known['summary']}", product_sha256=sha)
+            _set(campaign, unit, step="verify", checked_sha256=sha)
+        elif step == "verify":
+            check = latest(campaign, unit, s["checked_sha256"])
+            shown = (f"Candidate {s['checked_sha256']}, round {s['round']}: the check "
+                     f"{'PASSED' if check['passed'] else 'DID NOT PASS'}.\n\n{check['summary']}"
+                     + (f"\n\nFull output: build/{check['details']}" if check.get("details") else ""))
+            v = judged("build_verify", "build_verify", f"round:{s['round']}",
+                       [context.Section("rounds so far", text=_history(campaign, unit), project=_recent),
+                        context.Section("the check on the current product", text=shown, keep=True)])
+            if v is None:
+                return "blocked"
+            now = candidate(campaign, unit)
+            if now != s["checked_sha256"]:
+                return end("blocked", "the product changed after its check; the check must run again before a verdict",
+                           step="check")
+            verdict = {"round": s["round"], "at": _now(), "candidate_sha256": now, **v}
+            counts = latest(campaign, unit, now)
+            passed = bool(counts and counts["passed"])
+            if v["decision"] == "ACCEPT" and not passed:
+                verdict["overridden"] = True
+                events.emit(campaign, "build_accept_overridden", unit=unit, round=s["round"], candidate_sha256=now)
+            verdicts_file = stage / "verdicts.json"
+            history = json.loads(verdicts_file.read_text()) if verdicts_file.exists() else []
+            _atomic_write(verdicts_file, json.dumps(history + [verdict], indent=1).encode())
+            if v["decision"] == "ACCEPT" and passed:
+                return end("accepted", v.get("reason"), product_sha256=now, step="done")
+            if v["decision"] == "PAUSE":
+                return end("paused", v.get("reason") or "the verifier paused the build", product_sha256=now)
+            action = (f"The check did not pass on your product, so its acceptance was not taken. {check['summary']}"
+                      if v["decision"] == "ACCEPT" else v.get("action") or v.get("reason") or "address the reviewer's reason")
+            outcome = next_round(action, v.get("reason") or check["summary"])
+            if outcome:
+                return outcome
+        else:
+            return end("blocked", f"unknown step {step!r} in build.json")
