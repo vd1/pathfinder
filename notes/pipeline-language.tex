@@ -16,8 +16,8 @@
 \definecolor{pfnote}{HTML}{777777}
 \lstdefinelanguage{pf}{
   morekeywords={corpora,questions,graph,pipeline,policy},
-  morekeywords=[2]{from,grows,read,private,interest},
-  morekeywords=[3]{scan,cut,research,table,every,repeat,triage,rescan,recheck},
+  morekeywords=[2]{from,grows,read,private,interest,axes},
+  morekeywords=[3]{scan,cut,research,table,every,repeat,triage,rescan,recheck,nominate,align},
   sensitive=true,
   morecomment=[l]{\#},
   moredelim=[s][\color{pfquote}]{"}{"},
@@ -194,6 +194,7 @@ the relation, and a criterion of interest.
 questions
   NAME : (side, side)  "relation asked of the pair"
                        interest: what makes an answer worth having
+                       axes: the two things scored, if not the usual two
 \end{lstlisting}
 
 The block carries the one-line statement. The full prompt and its rubric
@@ -210,10 +211,20 @@ question about one vertex. An intake layer is a deployment whose questions
 all have one side, and which has no candidate graph to enumerate.
 \end{enumerate}
 
-A scan may also take a \textbf{context}: a corpus that every assessment
-reads, but that is not one side of the edges. statarb scores each paper once,
-in the light of all its strategy cards, and never scores a paper against one
-card. Its cards are a context.
+\textbf{A side may be a set.} A question of type \texttt{(C, set of S)} is
+asked of one vertex and all its neighbours in the graph, taken together.
+There is one judgement per vertex, and the weight sits on the vertex. It is
+another question than the pairwise one. ``Does this support establish the
+claim?'' faults each support for not proving the whole claim alone. ``Do
+these supports, taken together, establish the claim?'' does not. statarb is
+of this kind: \texttt{Trade : (paper, set of card)} scores each paper once,
+in the light of its strategy cards, and never against one card.
+
+\textbf{A question may declare its axes.} A scan returns two scores and
+ranks by their product. They are feasibility and gain unless the question
+says otherwise. In a review they are how sure the defect is real and how
+much fixing it improves the paper. A reader shown a score needs to know
+what was multiplied, so the line belongs to the question.
 
 Research may sharpen the question it was given, or replace it. A note states
 the question it answers.
@@ -289,6 +300,18 @@ papers that bear on its use case.}
   cut sample k        k edges drawn at random, with a recorded seed
   cut by hand         a person chooses, and the choice is recorded
 \end{lstlisting}
+A cut may name its result where it is made: \texttt{cut above t -> Sel}.
+The type of \texttt{Sel} follows from the graph it is cut out of, so it is
+not written a second time. A selection gets an entry in the corpora block
+only when a later graph is built on it, since it then needs a
+\texttt{read as} line.
+
+A scan may also answer \texttt{not checkable}: the text shown does not
+allow a judgement, as when an abstract stands for a paper. Two scores cannot
+say this, since a zero reads as ``no problem''. A cut says where such edges
+go, for instance \texttt{cut above t, or not checkable}, so that research
+reads what the scan could not.
+
 The rules differ in what they leave. A cut above a threshold can leave a
 use case with no edge at all. A cut per vertex gives an answer on every use
 case.
@@ -326,10 +349,12 @@ research suggests. In proofTree both sides grow, and both internally.
 The verbs are maps between graphs.
 
 \begin{center}
-\begin{tabular}{ll}
+\begin{tabular}{lp{9.2cm}}
 \toprule
-\texttt{scan(G, Question)} & a score and a connexion on every edge; may take a
-\texttt{context} \\
+\texttt{scan(G, Question)} & a score and a connexion on every edge, or on
+every vertex when a side is a set; may answer \texttt{not checkable} \\
+\texttt{nominate(G, Question)} & graph to subgraph, without weights: an
+agent keeps or drops, a row at a time \\
 \texttt{cut} & weighted graph to subgraph, by a stated rule \\
 \texttt{research(edges)} & subgraph to notes: rounds of work with an
 independent verifier \\
@@ -467,16 +492,19 @@ corpora
   Leads : paper | search
     from      leads(Notes)
 questions
-  Trade : (paper)  "Does this paper improve or challenge one of our
+  Trade : (paper, set of card)
+                   "Does this paper improve or challenge one of our
                     strategies, or suggest a new one?"
                    interest: tradable with accessible data
+graph
+  G = Queue x H
 pipeline
   every day:
-    scan(Queue, Trade, context = H)      # one score per paper
+    scan(G, Trade)                       # one score per paper
         # a new card makes earlier scores stale;
         # a bounded batch is scored again
     for paper in top(Queue, 5):
-      Notes += research(paper, context = H)   # names its parent card
+      Notes += research(paper, H)        # names its parent card
       code -> backtest -> review -> paper-trade (frozen)
 \end{lstlisting}
 
@@ -722,15 +750,15 @@ grid would be 882.
 \item \textbf{Every deployment is one kind of object.} A complete bipartite
 graph in qaf and julien-2, a complete graph on one set in nobel and
 qap-atlas, a sparse graph of nominated links in proofTree. statarb is the
-limit case: a growing set of papers, each scored in the light of a growing
-context.
+limit case: a growing set of papers, each judged against the whole of a
+growing set of cards.
 \item \textbf{Feedback is growth of the graph.} Reinjection in the 10x10
 pilot, leads in statarb and new goals in proofTree add vertices. Nominated
 links add edges. Precedents in qap-atlas remove edges. Nesting in qaf turns
 edges into vertices. The table needed two
 columns and a paragraph to say so.
 \item \textbf{Oddities stand out.} canon has no scan. qap-atlas samples
-where the others scan. statarb has two feedback paths, into its queue and into its house context.
+where the others scan. statarb has two feedback paths, into its queue and into its house cards.
 \item \textbf{It suggests moves.} qsens and iqQSL each lack a second corpus
 and a two-sided question.
 The first qaf pilot has both corpora and a question, and no campaign yet.
@@ -769,26 +797,17 @@ described after the next subsection.
 
 The text \texttt{scan(G, Q)} says which edges are weighted and under which
 question. It does not say how the work is cut into calls to a model. Take a
-graph between papers and strategy cards. There are three ways to scan it.
+graph between papers and strategy cards, and a question about one paper and
+one card. There are two ways to scan it.
 
 \begin{description}[leftmargin=2.2cm,style=nextline]
 \item[By pair]
 One call per edge. The agent sees one paper and one card, and returns a
-score and a connexion. The engine scans this way.
+score and a connexion.
 \item[By row]
 One call per paper, with every card in view. The agent returns only the
-edges worth keeping, each with its score and connexion, and says nothing of
-the others.
-\item[By context]
-One call for a batch of papers, with the cards as background. The agent
-returns one score per paper and names no card. The statarb drip scans this
-way today.
+edges worth keeping, and says nothing of the others.
 \end{description}
-
-A scan by context is a complete scan in disguise while the cards are few:
-the agent does see every pair. It stops being one when the cards no longer
-fit in the prompt and a selection of them is shown. The graph then has to be
-written down, and the choice is between pair and row.
 
 \begin{center}
 \begin{tabular}{lll}
@@ -810,18 +829,36 @@ and a scan by row makes 20. The reading is about the same in total, since an
 empty pair is dismissed quickly in either mode. The difference is the fixed
 cost of a call, and on a subscription calls are the scarce resource.
 
-A scan by pair suits a campaign run once, where each edge must stand on its
-own: the first scan of the qaf campaign is one. A scan by row suits a steady
-flow against a side made of close variants, where choosing among them is the
-point: the statarb drip is one. Beyond a few hundred cards a row no longer
-gets even attention. The remedy is nesting: scan papers against families of
-cards, cut, then scan each surviving pair against the cards of its family.
+\textbf{A row nominates, a pair scores.} The paper review of
+Section~\ref{sec:review} scanned a complete graph on its claims by row. A row
+proved good at keeping or dropping and poor at ranking: scores given in
+different rows are not on one scale, the less so when a long row is cut into
+chunks. The proper use of a row is therefore a verb of its own, which
+returns a subgraph without weights, followed by a scan by pair of what it
+kept.
+\begin{lstlisting}
+  nominate(G, Agrees) -> Near          # one call per vertex: keep or drop
+  scan(Near, Agrees); cut top k per C  # one call per edge kept
+\end{lstlisting}
+On a graph over one set each pair is seen twice, once from each end. An edge
+is kept if either end nominates it.
 
-The reader's text is the same in all three modes: same corpora, same
-question, same graph. The weights are not the same, since a score by row
-depends on the rest of the row. The mode is therefore policy, and the
-runner's record must state it. Two runs of one text in different modes are
-two different weightings.
+Beyond a few hundred cards a row no longer gets even attention. The remedy
+is nesting: scan papers against families of cards, cut, then scan each
+surviving pair against the cards of its family.
+
+\textbf{What belongs to policy.} While the question is about one edge, the
+reader's text is the same by pair and by row: same corpora, same question,
+same graph. The weights are not the same, so the mode is policy and the
+runner's record must state it.
+
+A question about a vertex and all its neighbours is another question, and
+its type says so: \texttt{(C, set of S)}. It takes one call per vertex and
+returns one judgement for that vertex. It is not a scan by row, which
+returns a judgement on each edge. Here nothing is left to policy. The
+statarb drip is of this kind. Its judgement is against all the cards only
+while they fit in the prompt. Once a selection is shown, the judgement is
+against the selection, and the record must say which cards were shown.
 
 \section{Two levels: the reader's text and the runner's record}
 

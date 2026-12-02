@@ -5,8 +5,8 @@
 
 A machine that reviews a manuscript before submission and follows it through
 its revisions. It cuts the manuscript into claims and into the material that
-supports them: derivations, figures, tables. It asks whether each support
-establishes its claim as worded, whether two claims agree with each other,
+supports them: derivations, figures, tables. It asks whether the supports of
+a claim establish it as worded, whether two claims agree with each other,
 and whether a cited paper says what the manuscript attributes to it. The
 issues go to the authors, who choose which to act on. When the manuscript
 changes, the machine looks again at what the change touches.
@@ -17,50 +17,66 @@ corpora
   C : claim
     from         decompose(manuscript, main text)
     read as      statement + section + the assumptions it invokes
-    revised by   edits(Issues)                    # new syntax
+    revised by   the authors, given Issues        # new syntax
+    revised by   edits(Issues: notation, wording), accepted by hand
     private
   S : support
     from         decompose(manuscript, appendices + figures + tables)
     read as      derivation step, or caption + what the figure shows
-    revised by   edits(Issues)                    # new syntax
+    revised by   the authors, given Issues        # new syntax
+    revised by   edits(Issues: notation, wording), accepted by hand
     private
   L : paper
     from         the bibliography entries cited in the manuscript
     read as      abstract
-  Issues : note(edge)
+  Issues : note(edge | claim)
     from         research
     private
 questions
-  Holds  : (C, S)  "Does this support establish the claim as worded?"
+  Holds  : (C, set of S)
+                   "Do these supports, taken together, establish the
+                    claim as worded?"
                    interest: a gap, a hidden assumption, an overclaim
+                   axes: the defect is real x fixing it improves the paper
   Agrees : (C, C)  "Do these two statements agree in notation, numbers
                     and assumptions?"
                    interest: a contradiction a linear read would miss
-  Cites  : (C, L)  "Does paper l say what claim c attributes to it?"
+  Cites  : (C | S, L)
+                   "Does paper l say what this passage attributes to it?"
                    interest: a misattribution, or a citation that does
                              not support its sentence
   Clear  : (C)     "Can a reader outside the subfield follow this?"
+  Same   : (item, item)
+                   "Is this the same item, revised?"
+  # Agrees, Cites and Clear are scored on the axes of Holds
 graph
-  G1 = links(C, S) by nomination       # the manuscript's own cross-references
+  G1 = links(C, S) by decompose        # the manuscript's own cross-references
   G2 = pairs(C)
   G3 = links(C, L) by citation         # sparse: one edge per citation
+  G4 = links(S, L) by citation         # citations in appendices and tables
 pipeline
   repeat cycle:
-    scan(G1, Holds);  cut above t
-    scan(G2, Agrees); cut top k per C
-    scan(G3, Cites);  cut above t
-    triage(C, Clear)
-    research(edges) -> Issues: SOUND | FIX | GAP | OVERCLAIM
+    scan(G1, Holds);  cut above t                    -> Weak
+    nominate(G2, Agrees)                             -> Near
+    scan(Near, Agrees); cut top k per C              -> Clash
+    scan(G3, Cites);  cut above t, or not checkable  -> MisC
+    scan(G4, Cites);  cut above t, or not checkable  -> MisS
+    triage(C, Clear)                                 -> Hard
+    research(Weak + Clash + MisC + MisS + Hard)
+        -> Issues: SOUND | FIX | GAP | OVERCLAIM
     cut by hand                        # the authors choose what to act on
-    report(Issues, by section)
+    report(Issues, by section)         # lists cited papers with no abstract
     on revision:                       # new syntax
-      rescan edges touching a changed item
-      recheck Issues on those edges
+      decompose again                  # new items, and G1 with them
+      align(new, old)                  # scan under Same, then cut matching
+      rescan what touches a changed item
+      recheck Issues there
 policy
   identity   every item carries a permanent number, never reused;
              split or merge retires the number and records supersedes
   version    supplied by the deployment; a typo fix is not a new version
-  scan mode  G1 and G3 by pair on declared edges; G2 by pair
+  scan mode  one call per candidate; nominate by row, an edge kept
+             if either end keeps it
   research   web search on
   outputs    private, local to the review's own folder
   budget     one cycle per revision; stop when a cycle raises no new
@@ -72,16 +88,39 @@ This deployment differs from the others in three ways.
 \item \textbf{Items change in place.} The line \texttt{revised by} is a third
 kind of change to a corpus. \texttt{fed by} and \texttt{grows by} add items.
 A revision alters an item and keeps its identity, which is why the policy
-block states how items are numbered and what counts as a new version.
+block states how items are numbered and what counts as a new version. There
+are two such lines. On matters of substance the authors rewrite, informed by
+the issues. On notation and wording the machine drafts the edit and a person
+accepts it. In both the loop passes through a person.
 \item \textbf{An event drives the work.} \texttt{on revision} is neither a
-clock, as \texttt{every day} is, nor a plain loop. The two steps under it
-are new verbs: \texttt{rescan} weights again the edges with a changed end,
-and \texttt{recheck} asks of an existing issue whether the change resolved
-it. A note therefore has a life after it is written.
+clock, as \texttt{every day} is, nor a plain loop. The manuscript is
+decomposed again, which also rebuilds the graph between claims and supports.
+\texttt{align} then matches the new items to the old ones, so that an
+unchanged item keeps its number: it is a scan under the question
+\texttt{Same}, followed by \texttt{cut matching}. \texttt{rescan} weights
+again whatever touches a changed item, and \texttt{recheck} asks of an
+existing issue whether the change resolved it. A note therefore has a life
+after it is written.
 \item \textbf{Interest points at defects.} Elsewhere a high score marks an
 opportunity. Here it marks a flaw, and the output is a better manuscript,
 not new notes. The budget line gives the deployment an end: it stops when a
 cycle raises no new issue.
 \end{enumerate}
-The verb \texttt{triage} is a scan under a one-sided question, as in the
-intake layers of the next subsection.
+Three further points come out of running it.
+\begin{enumerate}
+\item \textbf{One question is about a set.} \texttt{Holds} is asked of a
+claim and all its supports together, so \texttt{Weak} is a selection of
+claims, not of edges. Asked of one support at a time, the question faults
+each for not proving the whole claim alone.
+\item \textbf{A row nominates, a pair scores.} The complete graph on the
+claims is first thinned by \texttt{nominate}, one call per claim, then
+scored by pair (Section~\ref{sec:row}).
+\item \textbf{Some edges cannot be judged.} \texttt{Cites} reads abstracts,
+which often do not settle what a paper says. Those edges go to research with
+the ones that score high, and research reads the paper. A cited paper with
+no abstract is listed in the report.
+\end{enumerate}
+Each cut names its result where it is made, with \texttt{->}, and
+\texttt{research} takes the union of the five selections. An issue thus
+knows which question raised it. The verb \texttt{triage} is a scan under a
+one-sided question, as in the intake layers of the next subsection.
