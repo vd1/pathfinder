@@ -126,7 +126,8 @@ the ranking is the scan score alone.
 
 ## Declared edges and scans by row
 
-By default the scan scores every pair of the two corpora, one call per pair.
+By default the scan scores every pair of the two corpora, with a separate
+call for each pair.
 Two settings under `"scan"` change that. With neither, the scan is unchanged.
 
 **A declared edge list** replaces the full product as the candidate pairs:
