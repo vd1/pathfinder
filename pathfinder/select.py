@@ -95,9 +95,14 @@ def run(campaign, cut: float | None = None, force: bool = False, min_score: floa
         cut = None
     else:
         cut = campaign.cut if cut is None else cut
-        expected = scan.expected(campaign)                # N(N-1)/2 under same_corpus
-        if len(rows) < expected and not force:
-            raise SystemExit(f"scan incomplete: {len(rows)} of {expected} pairs; use --force to select anyway")
+        if scan.mode(campaign) == "row":                  # a scan by row is complete when every row was asked
+            at = scan.progress(campaign)
+            if at["done"] < at["total"] and not force:
+                raise SystemExit(f"scan incomplete: {at['done']} of {at['total']} rows; use --force to select anyway")
+        else:
+            expected = scan.expected(campaign)            # N(N-1)/2 under same_corpus
+            if len(rows) < expected and not force:
+                raise SystemExit(f"scan incomplete: {len(rows)} of {expected} pairs; use --force to select anyway")
         chosen = pool[:math.ceil(len(ranked) * cut / 100)]
     started = {r["pair_id"] for r in ranked if (campaign.thread_dir(r["pair_id"]) / "status.json").exists()}
     chosen += [r for r in ranked if r["pair_id"] in started and r not in chosen]   # a thread once started stays listed

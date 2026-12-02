@@ -84,6 +84,9 @@ def state(campaign) -> dict:
                           "since": _jsonl_one(campaign.path("stop.json")).get("at"), "action": "Clear the stop marker and start the runner again; raise the budget first if the guard wrote the marker."})
     from . import scan as scan_stage
     total = scan_stage.expected(campaign) if Q else 0      # N(N-1)/2 under same_corpus
+    if Q and scan_stage.mode(campaign) == "row":           # by row: complete when every row was asked
+        at = scan_stage.progress(campaign)
+        total = len(scan) if at["done"] >= at["total"] else len(scan) + 1
     phase = ("research" if sl["pairs"] else "select" if scan and len(scan) >= total and Q else "scan" if Q else "fetch")
     return {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "campaign": {"name": campaign.root.name, "phase": phase, "spend": transport.known_cost(receipts), "unknown_cost_calls": transport.unknown_cost_calls(receipts), "budget": campaign.budget_usd if math.isfinite(campaign.budget_usd) else None,

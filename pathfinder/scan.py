@@ -12,7 +12,15 @@ Optional, for conditional scans (repl, 11 October 2026):
   the others current; each context used is kept in scan-contexts/<digest>.json, and research starts from a
   pair's entry (thread.prepare freezes it into inputs/pair-context.md).
 - rescan() scores named pairs again against the current context. Rows are only ever appended: current() is
-  the latest scored row per pair, history() every row."""
+  the latest scored row per pair, history() every row.
+
+Optional, for a scan that is not the full product of the two corpora (2 December 2026):
+- "scan": {"edges": "scan-edges.json"} names a declared edge list inside the campaign: {"pairs": [pair ids]} or
+  {"partners": {Q number: [P numbers]}}. Only those pairs are candidates. It needs a permanent number "n" on
+  every row of both corpora, and is validated against them before any call. Under same_corpus an edge is one
+  unordered pair, whichever end names it.
+- "scan": {"mode": "row"} cuts the scan by row instead of by pair: one call per focal Q item with its candidate
+  partners in view, returning only the pairs worth keeping (pathfinder.scan_rows)."""
 from __future__ import annotations
 import copy, hashlib, json, threading
 from concurrent.futures import ThreadPoolExecutor
@@ -77,6 +85,102 @@ def state_text(pctx: dict) -> str:
     out = f"# State of play (revision {pctx['revision']})\n\n{pctx['text']}".rstrip()
     if pctx.get("entry"):
         out += f"\n\n## What is known about this pair ({pctx['pair_id']})\n\n{pctx['entry'].rstrip()}\n\n{ENTRY_RULE}"
+    return out
+
+
+MODES = ("pair", "row")
+DEFAULT_ROW_MAX = 40
+
+
+def settings(campaign) -> dict:
+    return dict((campaign.raw or {}).get("scan") or {})
+
+
+def mode(campaign) -> str:
+    return settings(campaign).get("mode", "pair")
+
+
+def validate_settings(raw: dict) -> None:
+    """Malformed "scan" settings fail when the campaign loads. The edge list itself is read against the corpora
+    when the scan needs it."""
+    spec = raw.get("scan")
+    if spec is None:
+        return
+    if not isinstance(spec, dict):
+        raise ValueError(f"scan must be an object of scan settings, got {spec!r}")
+    if spec.get("mode", "pair") not in MODES:
+        raise ValueError(f"scan.mode must be one of {', '.join(MODES)}, got {spec['mode']!r}")
+    limit = spec.get("row_max", DEFAULT_ROW_MAX)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError(f"scan.row_max must be an integer of at least 1, got {limit!r}")
+    name = spec.get("edges")
+    if name is not None:
+        from pathlib import Path
+        if not isinstance(name, str) or not name or Path(name).is_absolute() or ".." in Path(name).parts:
+            raise ValueError(f"scan.edges must name a file inside the campaign, such as 'scan-edges.json', got {name!r}")
+
+
+def _numbers(rows: list[dict], side: str) -> dict:
+    """{n: row} for a corpus an edge list refers to: every row numbered, no number twice."""
+    out = {}
+    for line, r in enumerate(rows, 1):
+        n = r.get("n")
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            raise ValueError(f"a declared edge list needs a permanent number \"n\" on every item: "
+                             f"{side}.jsonl line {line} has none")
+        if n in out:
+            raise ValueError(f"{side}.jsonl uses the number {n} twice (line {line}); a number is never reused")
+        out[n] = r
+    return out
+
+
+def declared(campaign, Q: list[dict], P: list[dict]) -> list[tuple[int, int]] | None:
+    """The declared edge list as (Q number, P number) pairs, validated against the corpora; None when the
+    campaign declares none. Under same_corpus each edge is given once, the lower number first."""
+    name = settings(campaign).get("edges")
+    if name is None:
+        return None
+    try:
+        doc = json.loads(campaign.path(name).read_text())
+    except OSError:
+        raise ValueError(f"scan.edges names {name}, which cannot be read") from None
+    except ValueError as error:
+        raise ValueError(f"{name} is not JSON: {error}") from None
+    if not isinstance(doc, dict) or len(set(doc) & {"pairs", "partners"}) != 1 or set(doc) - {"pairs", "partners"}:
+        raise ValueError(f"{name} must hold exactly one of {{\"pairs\": [pair ids]}} and "
+                         "{\"partners\": {Q number: [P numbers]}}")
+    listed = []
+    if "pairs" in doc:
+        if not isinstance(doc["pairs"], list):
+            raise ValueError(f"{name}: \"pairs\" must be a list of pair ids")
+        for pid in doc["pairs"]:
+            listed.append(corpus.numbers(pid if isinstance(pid, str) else ""))
+    else:
+        partners = doc["partners"]
+        if not (isinstance(partners, dict) and all(isinstance(v, list) for v in partners.values())):
+            raise ValueError(f"{name}: \"partners\" must map item numbers to lists of item numbers")
+        for key, values in partners.items():
+            if not str(key).isdigit() or any(isinstance(v, bool) or not isinstance(v, int) for v in values):
+                raise ValueError(f"{name}: \"partners\" must map item numbers to lists of item numbers, got {key!r}: {values!r}")
+            listed += [(int(key), v) for v in values]
+    if not listed:
+        raise ValueError(f"{name} declares no pair")
+    if len(set(listed)) != len(listed):
+        twice = next(e for e in listed if listed.count(e) > 1)
+        raise ValueError(f"{name} names the pair Q{twice[0]:03d}-P{twice[1]:03d} more than once")
+    same = (campaign.raw or {}).get("same_corpus") is True
+    qn, pn = _numbers(Q, "Q"), _numbers(P, "P")
+    out = []
+    for i, j in listed:
+        if i not in qn:
+            raise ValueError(f"{name}: no item Q{i:03d} in Q.jsonl")
+        if j not in pn:
+            raise ValueError(f"{name}: no item P{j:03d} in P.jsonl")
+        if same and i == j:
+            raise ValueError(f"{name}: pairs item {i} with itself")
+        edge = (min(i, j), max(i, j)) if same else (i, j)
+        if edge not in out:                           # one unordered pair named from both ends
+            out.append(edge)
     return out
 
 
@@ -184,6 +288,10 @@ def pairs(campaign, Q=None, P=None) -> list[tuple]:
     same = (campaign.raw or {}).get("same_corpus") is True
     if same and [r["id"] for r in Q] != [r["id"] for r in P]:
         raise ValueError("same_corpus: Q.jsonl and P.jsonl must list the same papers in the same order")
+    edges = declared(campaign, Q, P)
+    if edges is not None:                         # the declared pairs only, in corpus order
+        wanted = set(edges)
+        return [(f"Q{q['n']:03d}-P{p['n']:03d}", q, p) for q in Q for p in P if (q["n"], p["n"]) in wanted]
     return [(corpus.pair_id_for(campaign, i - 1, j - 1, Q, P), q, p)
             for i, q in enumerate(Q, 1) for j, p in enumerate(P, 1)
             if not same or q.get("n", i) < p.get("n", j)]
@@ -194,9 +302,19 @@ def expected(campaign) -> int:
     return len(pairs(campaign))
 
 
+def progress(campaign) -> dict:
+    """How far the scan is, in its own unit: pairs scored of pairs expected, or rows done of rows to ask."""
+    if mode(campaign) == "row":
+        from . import scan_rows
+        return scan_rows.progress(campaign)
+    return {"unit": "pairs", "done": len(done(campaign)), "total": expected(campaign)}
+
+
 def rescan(campaign, pair_ids, stop=lambda: False):
     """Score the named pairs again against the current scan context, appending their rows. A pair already
     scored at this context is skipped, so a resumed rescan repeats no call; a failed one is tried again."""
+    if mode(campaign) == "row":
+        raise ValueError("a scan by row has no rescan of named pairs: a pair is scored with its row")
     ctx = context_of(campaign)
     if ctx is None:
         raise ValueError("a rescan scores against the campaign's state of play: write scan-context.json first")
@@ -216,6 +334,9 @@ def run(campaign, stop=lambda: False):
     @planks("When Pathfinder executes one stage attempt")
     @planks("When Pathfinder verifies execution routing")
     """
+    if mode(campaign) == "row":
+        from . import scan_rows
+        return scan_rows.run(campaign, stop)
     seen = done(campaign)
     ctx = context_of(campaign)
     _score(campaign, [(pid, q, p) for pid, q, p in pairs(campaign) if pid not in seen], ctx, stop)

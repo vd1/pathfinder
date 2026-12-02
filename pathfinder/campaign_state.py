@@ -125,8 +125,14 @@ def scan_summary(campaign, rows: dict, receipts: list[dict], shortlist_doc: dict
         window = [t for t in times if t >= times[-1] - 900]
         span = max(60.0, window[-1] - window[0])
         rate = round(len(window) * 60 / span, 2) if len(window) > 1 else None
-    remaining = max(0, total - len(rows))
-    return {"done": len(rows), "total": total, "errors": sum(bool(r.get("error")) for r in rows.values()),
+    by_row = {}
+    try:
+        if scan_stage.mode(campaign) == "row" and total:      # counted in rows, with the pairs kept beside them
+            by_row = {**scan_stage.progress(campaign), "kept": len(rows)}
+    except (ValueError, KeyError, OSError):
+        by_row = {}
+    remaining = max(0, by_row["total"] - by_row["done"]) if by_row else max(0, total - len(rows))
+    return {"done": len(rows), "total": total, **by_row, "errors": sum(bool(r.get("error")) for r in rows.values()),
             "same_corpus": (campaign.raw or {}).get("same_corpus") is True,
             "rate_per_minute": rate, "eta_seconds": round(remaining * 60 / rate) if rate and remaining and runner_alive else None,
             "first_call": calls[0].get("at") if calls else None, "last_call": calls[-1].get("at") if calls else None,

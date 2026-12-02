@@ -95,6 +95,15 @@ def reply(campaign, request) -> str:
     if stage == "novelty":
         return json.dumps({"results": [{"result": "stub result", "status": "new", "closest": None, "note": "stub"}],
                            "missing": [], "overclaims": [], "previous": [], "queries": ["stub query"]})
+    if stage == "scan" and request.actor == "row-judge":
+        # a row: "scan_row_keep" is "all" (default), a number (the first so many shown) or a list of labels
+        import re
+        shown = re.findall(r"(?m)^### ([A-Z]\d+): ", request.prompt)
+        keep = settings.get("scan_row_keep", "all")
+        kept = shown if keep == "all" else shown[:keep] if isinstance(keep, int) else [s for s in shown if s in keep]
+        extra = {"extra": settings["scan_row_extra"]} if "scan_row_extra" in settings else {}
+        return json.dumps({"edges": [{"partner": label, "feasibility": 50, "gain": 50, "connexion": "stub",
+                                      "rationale": "stub", **extra} for label in kept]})
     if stage == "scan":
         return json.dumps({"feasibility": 50, "gain": 50, "connexion": "stub", "rationale": "stub"})
     if stage in ("build_brief", "build", "build_verify"):

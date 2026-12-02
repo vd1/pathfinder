@@ -117,6 +117,9 @@ def record(campaign, run_id: str) -> dict:
     config_bytes = json.dumps({"resolved": resolved, "raw": raw}, sort_keys=True).encode()
     corpus = {side: _sha(campaign.path(f"{side}.jsonl").read_bytes())
               for side in ("Q", "P") if campaign.path(f"{side}.jsonl").exists()}
+    edges = ((raw.get("scan") or {}).get("edges")) if isinstance(raw.get("scan"), dict) else None
+    if edges and campaign.path(edges).is_file():     # a declared edge list decides which pairs exist
+        corpus["edges"] = _sha(campaign.path(edges).read_bytes())
     weighed = select.weights(campaign)
     return {"run_id": run_id, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "engine": engine(), "deployment": deployment(campaign), "extensions": extensions.digests(campaign),

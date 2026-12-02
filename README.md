@@ -124,6 +124,72 @@ scores. The digest is part of the run record, so new weights are a change the ne
 business. A named file that is missing or malformed is refused, never read as no weights; without the setting
 the ranking is the scan score alone.
 
+## Declared edges and scans by row
+
+By default the scan scores every pair of the two corpora, one call per pair.
+Two settings under `"scan"` change that. With neither, the scan is unchanged.
+
+**A declared edge list** replaces the full product as the candidate pairs:
+
+```json
+"scan": {"edges": "scan-edges.json"}
+```
+
+The file, inside the campaign, holds exactly one of two forms:
+
+```json
+{"pairs": ["Q001-P002", "Q001-P004", "Q003-P001"]}
+{"partners": {"1": [2, 4], "3": [1]}}
+```
+
+- Every row of `Q.jsonl` and `P.jsonl` must carry a permanent number `"n"`,
+  unique in its file and never reused. Pair ids are then `Q001-P002`.
+- The list is checked against the corpora before any call: an unknown item,
+  a pair named twice, a malformed id or an empty list is refused.
+- Under `same_corpus` an edge is one unordered pair, whichever end names it;
+  an item paired with itself is refused.
+- `pathfinder scan` scores the declared pairs not yet in `scan.jsonl`, so a
+  pair added to the list is the only one scored next. `pathfinder select`
+  takes the scan as complete when every declared pair is scored.
+- The file's hash is part of the run record's `corpus` component: after a
+  change, the next `pathfinder research` needs `--accept-change`.
+
+**A scan by row** makes one call per focal item with its candidate partners
+in view, and keeps only the pairs worth pursuing:
+
+```json
+"scan": {"mode": "row", "row_max": 40, "edges": "scan-edges.json"}
+```
+
+- A row is one Q item and its partners: the P items it has a declared edge
+  to, or the whole of P with no edge list. Put the focal corpus on the Q side.
+- Under `same_corpus` every item is a focal item in turn, so each pair is
+  seen from both ends and is kept when either end keeps it.
+- Partners come in corpus order. A row with more than `row_max` partners
+  (default 40), or too long for the scan's prompt budget, is cut into
+  consecutive chunks, each one call (`Q001#1`, `Q001#2`).
+- A kept pair is an ordinary row of `scan.jsonl` with `"mode": "row"` and the
+  `"row"` it came from. A pair the judge did not keep has no row: it was not
+  judged on its own, so it has no score.
+- `scan-rows.jsonl` has one record per call: the focal item, the partners
+  shown in order, the chunk, the kept pairs, cost and error. `sha256` on each
+  item and `row_digest` are reserved and null.
+- Resume is by row record. A row is done when a record without error exists
+  for the same focal item and the same partners in the same order, so a
+  changed edge list asks again only the rows it changed. A failed row is
+  asked again on the next `pathfinder scan`.
+- The reply is refused when it names a partner that was not shown or names
+  one twice. With a `scan_contract`, each kept pair carries the deployment's
+  `extra` fields and its check runs pair by pair.
+- The prompt is `scan-row.md`. A score by row is given with the other
+  partners in view: do not compare it across rows or with a score by pair.
+  To rank, score the kept pairs by pair in a second campaign whose edge list
+  is the first one's kept pairs.
+- `pathfinder select` is refused, without `--force`, until every row is
+  done; its cut is a percentage of the kept pairs. `--rescan` of named pairs
+  is not available by row. `"scan": {"row_seconds": 900}` is the call's
+  allowance.
+
 ## Conditional scans
 
 By default each pair is scored once, against the two papers only. A campaign that learns as it goes (proofTree's
