@@ -37,7 +37,9 @@ questions
                    "Do these supports, taken together, establish the
                     claim as worded?"
                    interest: a gap, a hidden assumption, an overclaim
-                   axes: the defect is real x fixing it improves the paper
+                   scan:     score (the defect is real x fixing it
+                             improves the paper)
+                   research: note + SOUND | FIX | GAP | OVERCLAIM
   Agrees : (C, C)  "Do these two statements agree in notation, numbers
                     and assumptions?"
                    interest: a contradiction a linear read would miss
@@ -45,10 +47,10 @@ questions
                    "Does paper l say what this passage attributes to it?"
                    interest: a misattribution, or a citation that does
                              not support its sentence
+                   scan:     score, or cannot tell
   Clear  : (C)     "Can a reader outside the subfield follow this?"
-  Same   : (item, item)
-                   "Is this the same item, revised?"
-  # Agrees, Cites and Clear are scored on the axes of Holds
+                   scan:     clear | hard
+  # the scores of Agrees and Cites are on the axes of Holds
 graph
   G1 = links(C, S) by decompose        # the manuscript's own cross-references
   G2 = pairs(C)
@@ -56,21 +58,20 @@ graph
   G4 = links(S, L) by citation         # citations in appendices and tables
 pipeline
   repeat cycle:
-    scan(G1, Holds);  cut above t                    -> Weak
-    nominate(G2, Agrees)                             -> Near
-    scan(Near, Agrees); cut top k per C              -> Clash
-    scan(G3, Cites);  cut above t, or not checkable  -> MisC
-    scan(G4, Cites);  cut above t, or not checkable  -> MisS
-    triage(C, Clear)                                 -> Hard
-    research(Weak + Clash + MisC + MisS + Hard)
-        -> Issues: SOUND | FIX | GAP | OVERCLAIM
-    cut by hand                        # the authors choose what to act on
+    scan(G1, Holds);  keep above t                 -> Weak
+    nominate(G2, Agrees)                           -> Near
+    scan(Near, Agrees); keep top k per C           -> Clash
+    scan(G3, Cites);  keep above t, or cannot tell -> MisC
+    scan(G4, Cites);  keep above t, or cannot tell -> MisS
+    scan(C, Clear);   keep hard                    -> Hard
+    research(Weak + Clash + MisC + MisS + Hard)    -> Issues
+    keep by hand                       # the authors choose what to act on
     report(Issues, by section)         # lists cited papers with no abstract
-    on revision:                       # new syntax
-      decompose again                  # new items, and G1 with them
-      align(new, old)                  # scan under Same, then cut matching
-      rescan what touches a changed item
-      recheck Issues there
+    on revision of an item x:          # new syntax
+      scan again the edges at x
+      research again the Issues at x
+    on new text:
+      C, S += decompose(new text)      # then scanned as any item
 policy
   identity   every item carries a permanent number, never reused;
              split or merge retires the number and records supersedes
@@ -93,13 +94,12 @@ are two such lines. On matters of substance the authors rewrite, informed by
 the issues. On notation and wording the machine drafts the edit and a person
 accepts it. In both the loop passes through a person.
 \item \textbf{An event drives the work.} \texttt{on revision} is neither a
-clock, as \texttt{every day} is, nor a plain loop. The manuscript is
-decomposed again, which also rebuilds the graph between claims and supports.
-\texttt{align} then matches the new items to the old ones, so that an
-unchanged item keeps its number: it is a scan under the question
-\texttt{Same}, followed by \texttt{cut matching}. \texttt{rescan} weights
-again whatever touches a changed item, and \texttt{recheck} asks of an
-existing issue whether the change resolved it. A note therefore has a life
+clock, as \texttt{every day} is, nor a plain loop. A revised item is by
+construction the successor of the one it replaces and keeps its number, so
+the manuscript is not decomposed a second time. The edges at a revised item
+are scanned again, and research returns to each issue there to ask whether
+the change resolved it. Only text the authors add is decomposed, and an
+item they delete retires with its issues. A note therefore has a life
 after it is written.
 \item \textbf{Interest points at defects.} Elsewhere a high score marks an
 opportunity. Here it marks a flaw, and the output is a better manuscript,
@@ -122,5 +122,7 @@ no abstract is listed in the report.
 \end{enumerate}
 Each cut names its result where it is made, with \texttt{->}, and
 \texttt{research} takes the union of the five selections. An issue thus
-knows which question raised it. The verb \texttt{triage} is a scan under a
-one-sided question, as in the intake layers of the next subsection.
+knows which question raised it. \texttt{Clear} has one side, so it
+is scanned over the corpus of claims. It returns a label, and the cut keeps
+the claims marked hard. The four verdicts belong to \texttt{Holds}; under
+the other questions research returns a note with the default verdict.

@@ -16,8 +16,8 @@
 \definecolor{pfnote}{HTML}{777777}
 \lstdefinelanguage{pf}{
   morekeywords={corpora,questions,graph,pipeline,policy},
-  morekeywords=[2]{from,grows,read,private,interest,axes},
-  morekeywords=[3]{scan,cut,research,table,every,repeat,triage,rescan,recheck,nominate,align},
+  morekeywords=[2]{from,grows,read,private,interest},
+  morekeywords=[3]{scan,keep,research,table,every,repeat,nominate,decompose,rate,report},
   sensitive=true,
   morecomment=[l]{\#},
   moredelim=[s][\color{pfquote}]{"}{"},
@@ -193,7 +193,8 @@ the relation, and a criterion of interest.
 questions
   NAME : (side, side)  "relation asked of the pair"
                        interest: what makes an answer worth having
-                       axes: the two things scored, if not the usual two
+                       scan:     what a scan returns under it
+                       research: what research returns under it
 \end{lstlisting}
 
 The block carries the one-line statement. The full prompt and its rubric
@@ -219,11 +220,37 @@ these supports, taken together, establish the claim?'' does not. statarb is
 of this kind: \texttt{Trade : (paper, set of card)} scores each paper once,
 in the light of its strategy cards, and never against one card.
 
-\textbf{A question may declare its axes.} A scan returns two scores and
-ranks by their product. They are feasibility and gain unless the question
-says otherwise. In a review they are how sure the defect is real and how
-much fixing it improves the paper. A reader shown a score needs to know
-what was multiplied, so the line belongs to the question.
+\textbf{A question says what each verb returns under it.} There is one
+line per verb, named by the verb.
+\begin{lstlisting}
+  Holds : (C, set of S)  "Do these supports establish the claim?"
+          scan:     score (the defect is real x fixing it improves the paper)
+          research: note + SOUND | FIX | GAP | OVERCLAIM
+  Kind  : (item)         "What kind of result is this?"
+          scan:     score + platform + maturity
+  Clear : (C)            "Can a reader outside the subfield follow this?"
+          scan:     clear | hard
+  Worth : (note)         "Is this result worth a paper?"
+          rate:     score 1 to 10
+\end{lstlisting}
+A return is made of a score, labels, items and a note, in any combination.
+A score is the product of two axes, named in the parenthesis. A reader shown
+a score needs to know what was multiplied, so the line belongs to the
+question. When a line is absent the default holds.
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\texttt{scan} & a score on feasibility and gain, with a connexion \\
+\texttt{nominate} & keep or drop, always \\
+\texttt{research} & a note, with its verifier's verdict \\
+\texttt{rate} & a score \\
+\bottomrule
+\end{tabular}
+\end{center}
+Research always returns a note. Labels on its line are a verdict the note
+carries. A paper is not a return of research: it comes from \texttt{paper},
+after a rating and a cut,
+\texttt{rate(Notes, Worth); keep above 7 -> Good; paper(Good)}.
 
 Research may sharpen the question it was given, or replace it. A note states
 the question it answers.
@@ -290,16 +317,24 @@ papers that bear on its use case.}
 \label{fig:graph}
 \end{figure}
 
-\paragraph{Cuts.} A cut keeps a subgraph, and says by which rule.
+\paragraph{Cuts.} A cut keeps a subgraph, and says by which rule. It is
+written \texttt{keep}, since the rule names what survives.
 \begin{lstlisting}
-  cut above t         every edge scoring at least t
-  cut top k           the k best edges overall
-  cut top k per U     the k best edges at each vertex of U
-  cut matching        no vertex used twice, greatest total score
-  cut sample k        k edges drawn at random, with a recorded seed
-  cut by hand         a person chooses, and the choice is recorded
+  keep above t         every edge scoring at least t
+  keep top k           the k best edges overall
+  keep top k per U     the k best edges at each vertex of U
+  keep matching        no vertex used twice, greatest total score
+  keep sample k        k edges drawn at random, with a recorded seed
+  keep by hand         a person chooses, and the choice is recorded
+  keep l              every edge or vertex whose answer carries the label l
 \end{lstlisting}
-A cut may name its result where it is made: \texttt{cut above t -> Sel}.
+A cut may name its result where it is made: \texttt{keep above t -> Sel}.
+The arrow has this one meaning, naming a result. Steps in sequence are
+separated by a semicolon, and a count is a fact about one run, so it goes
+in a comment. A result is named for what it holds. The names then read down
+the column as a summary of the pipeline: in the review of
+Section~\ref{sec:review} they are Weak, Near, Clash, MisC, MisS, Hard and
+Issues.
 A scan and its cut are thus stated once, in the pipeline. A selection gets
 an entry in the corpora block only when a later graph is built on it. The
 entry has no \texttt{from} line. It gives the \texttt{read as} line, which
@@ -307,11 +342,16 @@ the next scan needs, and the type. The type could be worked out by following
 the cut back to its graph. We write it all the same, to spare the reader
 that walk, and a runner checks that it agrees.
 
-A scan may also answer \texttt{not checkable}: the text shown does not
+A question may let a scan answer \texttt{cannot tell}, with the line
+\texttt{scan: score, or cannot tell}: the text shown does not
 allow a judgement, as when an abstract stands for a paper. Two scores cannot
 say this, since a zero reads as ``no problem''. A cut says where such edges
-go, for instance \texttt{cut above t, or not checkable}, so that research
+go, for instance \texttt{keep above t, or cannot tell}, so that research
 reads what the scan could not.
+
+A cut must fit what the scan returns. \texttt{above t} and \texttt{top k}
+need a score, and \texttt{keep l} needs a label. A runner refuses a cut
+that asks for what its scan does not return.
 
 The rules differ in what they leave. A cut above a threshold can leave a
 use case with no edge at all. A cut per vertex gives an answer on every use
@@ -353,13 +393,16 @@ The verbs are maps between graphs.
 \begin{tabular}{lp{9.2cm}}
 \toprule
 \texttt{scan(G, Question)} & a score and a connexion on every edge, or on
-every vertex when a side is a set; may answer \texttt{not checkable} \\
+every vertex when a side is a set, unless the question says otherwise \\
 \texttt{nominate(G, Question)} & graph to subgraph, without weights: an
 agent keeps or drops, a row at a time \\
-\texttt{cut} & weighted graph to subgraph, by a stated rule \\
-\texttt{research(edges)} & subgraph to notes: rounds of work with an
-independent verifier \\
-\texttt{rate}, \texttt{paper} & blind rating of a note; write-up \\
+\texttt{keep} & weighted graph to subgraph, by a stated rule \\
+\texttt{research(edges, Question)} & subgraph to notes: rounds of work with
+an independent verifier \\
+\texttt{rate(Notes, Question)} & a rating of each note under a stated
+question \\
+\texttt{paper} & write-up of a note \\
+\texttt{decompose(text)} & one text to items and the links between them \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
 \texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\
@@ -367,7 +410,23 @@ independent verifier \\
 \end{tabular}
 \end{center}
 
-The engine already runs the group \texttt{scan; cut; research; paper} inside
+Three conventions keep the list short.
+\begin{enumerate}
+\item \textbf{One side.} When a question has one side, the first argument
+is a corpus. \texttt{scan(C, Q)} scores each item, and
+\texttt{nominate(C, Q)} keeps or drops it. There is no separate verb for a
+first sorting.
+\item \textbf{The question of research.} \texttt{research} may omit its
+question when the edges come from a scan, since it is the question of that
+scan. When no scan precedes, the question is written.
+\item \textbf{Local verbs.} A deployment may use verbs of its own, such as
+\texttt{implement} and \texttt{backtest} in statarb. Each then has a line of
+the same name in the policy block, saying who does the work and how.
+\end{enumerate}
+Doing a step again needs no new verb: after a change, \texttt{scan} and
+\texttt{research} are applied to what the change touches.
+
+The engine already runs the group \texttt{scan; keep; research; paper} inside
 one campaign. The other verbs act between campaigns.
 
 \section{The deployments}
@@ -399,7 +458,7 @@ questions
 graph
   G = Q x P
 pipeline
-  scan(G, Apply); cut above a threshold
+  scan(G, Apply); keep above a threshold
   develop(proposal, full text) -> WIN | HOLD | PARK | DROP
 \end{lstlisting}
 
@@ -440,8 +499,9 @@ questions
 graph
   G = Q x P                                              # 100
 pipeline
-  scan(G, Connexion); cut above 1,500 -> 14
-  research(14, web search) -> paper -> 5 accepted
+  scan(G, Connexion); keep above 1,500 -> Short        # 14
+  research(Short, web search) -> Notes
+  paper(Notes); keep by hand -> Accepted               # 5
   experiment: P += accepted papers; run again   # against a plain repeat
   experiment: extend(accepted) -> second generation
 \end{lstlisting}
@@ -465,7 +525,7 @@ questions
 graph
   G = Q x P                                              # 192
 pipeline
-  scan(G, Help); cut top 20
+  scan(G, Help); keep top 20
   research(20, web search) -> account: DRAFT 9 | PAUSE 11
   edit; actionability; release(bundle)
 \end{lstlisting}
@@ -506,7 +566,7 @@ pipeline
         # a bounded batch is scored again
     for paper in top(Queue, 5):
       Notes += research(paper, H)        # names its parent card
-      code -> backtest -> review -> paper-trade (frozen)
+      code; backtest; review; paper-trade (frozen)
 \end{lstlisting}
 
 \paragraph{proofTree.}
@@ -530,7 +590,7 @@ graph
   L = links(B, P) by nomination                          # 164 of 882
 pipeline
   repeat:
-    scan(L, Explain); cut
+    scan(L, Explain); keep
     research(goal, paper) -> account + verdict
     L += links nominated in the notes
   synthesis(accounts)
@@ -553,7 +613,7 @@ questions
 graph
   G = pairs(Z)                                           # 8,385
 pipeline
-  scan(G, Cross); cut
+  scan(G, Cross); keep
   for pair: novelty check, co-citers, prefetch
       -> rescan, formulate the question
   research -> note: DRAFT | PAUSE
@@ -608,7 +668,7 @@ questions
 graph
   G = Q x A                                              # 462
 pipeline
-  triage(G) by an external tool
+  nominate(G, Useful) by an external tool
   scan(G, Useful)                                        # not run
   A += gaps where the cards are silent                   # planned
 \end{lstlisting}
@@ -632,36 +692,37 @@ corpora
     from     the 42 Atlas cards
     read as  name, contract and cost
   F : finance paper
-    from     collect(papers on the use cases in Sel1)
-    private                              # the choice of papers reveals Sel1
+    from     collect(papers on the use cases in Fits)
+    private                              # the choice of papers reveals Fits
   Zoo : algorithm paper
     from     the nobel campaign's corpus Z
-  Sel1 : edge(U, A)
+  Fits : edge(U, A)
     read as  use case + primitive + connexion
-  Sel2 : edge(Sel1, F)
+  Novel : edge(Fits, F)
     read as  use case + primitive + paper + connexion
 questions
   Fit  : (U, A)      "Could primitive a do real work in use case u, and
                       under what conditions on input and output?"
                      interest: one number or a few; beats the best
                                classical method
-  Adds : (Sel1, F)   "Given what paper f already did for this use case,
+  Adds : (Fits, F)   "Given what paper f already did for this use case,
                       does the selected primitive remove an assumption
                       or lower a cost?"
                      interest: unlike the published approach
-  Impl : (Sel2, Zoo) "Does algorithm z implement the improvement this
+  Impl : (Novel, Zoo)
+                     "Does algorithm z implement the improvement this
                       match points to?"
                      interest: names a published algorithm and its cost
 graph
   G1 = U x A                                # 924
-  G2 = join(Sel1, F) on use case            # edges of G1 as vertices
-  G3 = join(Sel2, Zoo) on primitive         # edges of G2 as vertices
+  G2 = join(Fits, F) on use case            # edges of G1 as vertices
+  G3 = join(Novel, Zoo) on primitive        # edges of G2 as vertices
 pipeline
-  scan(G1, Fit);  cut by hand -> Sel1
+  scan(G1, Fit);  keep by hand -> Fits
   table(U, F)
-  scan(G2, Adds); cut by hand -> Sel2
-  scan(G3, Impl); cut by hand -> Few
-  research(Few) -> Notes                    # the only research
+  scan(G2, Adds); keep by hand -> Novel
+  scan(G3, Impl); keep by hand -> Ready
+  research(Ready) -> Notes                  # the only research
   report
 \end{lstlisting}
 
@@ -707,7 +768,7 @@ questions
   Grounded : (item)  "Is its claim grounded against the state of the art?"
 pipeline
   every day:
-    triage(Items, Scope)
+    nominate(Items, Scope)
     analyse(item, Grounded) -> briefing
 \end{lstlisting}
 
@@ -767,8 +828,8 @@ reading in canon and code with a backtest in statarb.
 \begin{enumerate}
 \item \textbf{The full question.} The questions block carries one line.
 The prompt asked of each pair and its rubric are longer, and are revised.
-\item \textbf{Who decides.} Every \texttt{cut} must state its rule. Several
-descriptions above still say \texttt{cut} alone.
+\item \textbf{Who decides.} Every \texttt{keep} must state its rule. Several
+descriptions above still say \texttt{keep} alone.
 \item \textbf{The research scheme.} Peers, the verifier's model family,
 rounds, repairs, and whether search is on.
 \item \textbf{How an item is read.} The declarations name the text. The
@@ -833,7 +894,7 @@ returns a subgraph without weights, followed by a scan by pair of what it
 kept.
 \begin{lstlisting}
   nominate(G, Agrees) -> Near          # one call per vertex: keep or drop
-  scan(Near, Agrees); cut top k per C  # one call per edge kept
+  scan(Near, Agrees); keep top k per C  # one call per edge kept
 \end{lstlisting}
 On a graph over one set each pair is seen twice, once from each end. An edge
 is kept if either end nominates it.
