@@ -1,0 +1,87 @@
+% Paper review use case. Input by pipeline-language.tex; not a standalone file.
+% Anonymised: no title, no author, no counts taken from a real manuscript.
+
+\subsection{Paper review}\label{sec:review}
+
+A machine that reviews a manuscript before submission and follows it through
+its revisions. It cuts the manuscript into claims and into the material that
+supports them: derivations, figures, tables. It asks whether each support
+establishes its claim as worded, whether two claims agree with each other,
+and whether a cited paper says what the manuscript attributes to it. The
+issues go to the authors, who choose which to act on. When the manuscript
+changes, the machine looks again at what the change touches.
+
+\begin{lstlisting}
+# paper review: review and polish of a manuscript, across revisions
+corpora
+  C : claim
+    from         decompose(manuscript, main text)
+    read as      statement + section + the assumptions it invokes
+    revised by   edits(Issues)                    # new syntax
+    private
+  S : support
+    from         decompose(manuscript, appendices + figures + tables)
+    read as      derivation step, or caption + what the figure shows
+    revised by   edits(Issues)                    # new syntax
+    private
+  L : paper
+    from         the bibliography entries cited in the manuscript
+    read as      abstract
+  Issues : note(edge)
+    from         research
+    private
+questions
+  Holds  : (C, S)  "Does this support establish the claim as worded?"
+                   interest: a gap, a hidden assumption, an overclaim
+  Agrees : (C, C)  "Do these two statements agree in notation, numbers
+                    and assumptions?"
+                   interest: a contradiction a linear read would miss
+  Cites  : (C, L)  "Does paper l say what claim c attributes to it?"
+                   interest: a misattribution, or a citation that does
+                             not support its sentence
+  Clear  : (C)     "Can a reader outside the subfield follow this?"
+graph
+  G1 = links(C, S) by nomination       # the manuscript's own cross-references
+  G2 = pairs(C)
+  G3 = links(C, L) by citation         # sparse: one edge per citation
+pipeline
+  repeat cycle:
+    scan(G1, Holds);  cut above t
+    scan(G2, Agrees); cut top k per C
+    scan(G3, Cites);  cut above t
+    triage(C, Clear)
+    research(edges) -> Issues: SOUND | FIX | GAP | OVERCLAIM
+    cut by hand                        # the authors choose what to act on
+    report(Issues, by section)
+    on revision:                       # new syntax
+      rescan edges touching a changed item
+      recheck Issues on those edges
+policy
+  identity   every item carries a permanent number, never reused;
+             split or merge retires the number and records supersedes
+  version    supplied by the deployment; a typo fix is not a new version
+  scan mode  G1 and G3 by pair on declared edges; G2 by pair
+  research   web search on
+  outputs    private, local to the review's own folder
+  budget     one cycle per revision; stop when a cycle raises no new
+             issue above t
+\end{lstlisting}
+
+This deployment differs from the others in three ways.
+\begin{enumerate}
+\item \textbf{Items change in place.} The line \texttt{revised by} is a third
+kind of change to a corpus. \texttt{fed by} and \texttt{grows by} add items.
+A revision alters an item and keeps its identity, which is why the policy
+block states how items are numbered and what counts as a new version.
+\item \textbf{An event drives the work.} \texttt{on revision} is neither a
+clock, as \texttt{every day} is, nor a plain loop. The two steps under it
+are new verbs: \texttt{rescan} weights again the edges with a changed end,
+and \texttt{recheck} asks of an existing issue whether the change resolved
+it. A note therefore has a life after it is written.
+\item \textbf{Interest points at defects.} Elsewhere a high score marks an
+opportunity. Here it marks a flaw, and the output is a better manuscript,
+not new notes. The budget line gives the deployment an end: it stops when a
+cycle raises no new issue.
+\end{enumerate}
+The verb \texttt{triage} is a scan under a one-sided question, as in the
+intake layers of the next subsection.

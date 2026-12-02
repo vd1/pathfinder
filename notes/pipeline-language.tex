@@ -17,12 +17,13 @@
 \lstdefinelanguage{pf}{
   morekeywords={corpora,questions,graph,pipeline,policy},
   morekeywords=[2]{from,grows,read,private,interest},
-  morekeywords=[3]{scan,cut,research,table,every,repeat},
+  morekeywords=[3]{scan,cut,research,table,every,repeat,triage,rescan,recheck},
   sensitive=true,
   morecomment=[l]{\#},
   moredelim=[s][\color{pfquote}]{"}{"},
   literate={grows\ by}{{\textcolor{pffield}{grows by}}}8
-           {fed\ by}{{\textcolor{pffield}{fed by}}}6 {read\ as}{{\textcolor{pffield}{read as}}}7
+           {fed\ by}{{\textcolor{pffield}{fed by}}}6
+           {revised\ by}{{\textcolor{pffield}{revised by}}}{10} {read\ as}{{\textcolor{pffield}{read as}}}7
            {by\ hand}{{\textcolor{pfverb}{by hand}}}7,
 }
 \lstset{language=pf,
@@ -109,23 +110,21 @@ documented.
 A deployment consists in the following components:
 \begin{itemize}
 \item one or more \textbf{corpora} where each corpus is seen as a set of vertices of one type:
-papers, problems, algorithmic primitives, trading rules, goals of a proof.
+papers, problems, algorithmic primitives, trading rules, goals of a proof, etc
 \item a \textbf{question} is what is asked of an edge. It names its two
 sides, a relation between them and a criterion of interest.
-\item a \textbf{candidate bipartite graph} on the two corpora,
+\item a \textbf{candidate graph} on the corpora,
 with an edge for every pair of which a
 question is asked. It may be complete, or sparse.
-\item a \textbf{scoring} of each edge is the result of a scan: under the
+\item a \textbf{scoring} of each edge is the result of an agentic scan: under the
 given question, each edge gets a score and a short text explaining the connexion
 relative to the question. [one can build several questions over the same graph,
 and obtain different scores]
 \item a \textbf{note} is the result of research on an edge. It carries a
-verdict.
+verdict, may also include a scientific paper and an independent rating
 \end{itemize}
 
-Accordingly, a Pathfinder deployment description has four declarations and
-then the pipeline.
-
+Accordingly, a Pathfinder deployment description segments into four blocks:
 \begin{lstlisting}
 corpora      the vertices
 questions    what is asked of an edge
@@ -642,6 +641,8 @@ pipeline
   research(Few) -> Notes                    # the only research
   report
 \end{lstlisting}
+
+\input{paper-review-use-case}
 
 \subsection{Intake layers}
 
