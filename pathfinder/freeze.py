@@ -102,8 +102,10 @@ def verify(dest: Path, repo: Path) -> dict:
     commit = manifest["commit"]
     try:
         expected = inventory(Path(repo), commit)
-    except LookupError as error:
-        return {"status": "unverifiable", "commit": commit, "reason": str(error)}
+    except LookupError as error:                     # most often: this repository does not hold the commit
+        return {"status": "unverifiable", "commit": commit,
+                "reason": f"commit {commit} could not be read from the repository at {Path(repo).resolve()} ({error}); "
+                          "name the engine's repository with --repo"}
     actual = local_inventory(dest)
     changed = sorted(p for p in expected.keys() & actual.keys() if expected[p] != actual[p])
     missing = sorted(expected.keys() - actual.keys())

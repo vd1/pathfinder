@@ -191,6 +191,12 @@ in view, and keeps only the pairs worth pursuing:
   is not available by row. `"scan": {"row_seconds": 900}` is the call's
   allowance.
 
+A call by pair has 600 seconds; `"scan": {"seconds": N}` changes that. A call
+that times out is asked once more. A pair that fails twice gets a row with
+its error and no score, and a later `pathfinder scan` leaves it alone;
+`pathfinder scan --retry-failed` scores such pairs again. A failed row is
+always asked again.
+
 ## Conditional scans
 
 By default each pair is scored once, against the two papers only. A campaign that learns as it goes (proofTree's
@@ -1183,7 +1189,7 @@ here), build a deployment for your own application without editing the engine:
    policy, transport, panels for the operator page, failure rules, a coordinator's `next_unit`), kept in your
    repository.
 5. **A frozen engine**: `pathfinder freeze engine --ref engine-vX.Y.Z` in your campaign and run with
-   `PYTHONPATH=engine`, so a running campaign never changes engine under it; moving to a new release is a
+   `PYTHONPATH=engine python -m pathfinder --root CAMPAIGN ...`, so a running campaign never changes engine under it; moving to a new release is a
    re-freeze and a run started with `--accept-change`.
 6. **A stub run first**: `"backend": "stub"` drives every stage without a model call, to check your setup.
 7. **A cycle instruction and a recovery instruction** in your `AGENTS.md` (see "Cycles, recovery and failure

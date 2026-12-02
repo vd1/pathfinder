@@ -90,6 +90,7 @@ def state_text(pctx: dict) -> str:
 
 MODES = ("pair", "row")
 DEFAULT_ROW_MAX = 40
+DEFAULT_SECONDS = 600            # one call by pair; "scan": {"seconds": N} changes it
 
 
 def settings(campaign) -> dict:
@@ -113,6 +114,9 @@ def validate_settings(raw: dict) -> None:
     limit = spec.get("row_max", DEFAULT_ROW_MAX)
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError(f"scan.row_max must be an integer of at least 1, got {limit!r}")
+    for key in ("seconds", "row_seconds"):
+        if key in spec and (isinstance(spec[key], bool) or not isinstance(spec[key], (int, float)) or spec[key] <= 0):
+            raise ValueError(f"scan.{key} must be a positive number of seconds, got {spec[key]!r}")
     name = spec.get("edges")
     if name is not None:
         from pathlib import Path
@@ -327,7 +331,7 @@ def rescan(campaign, pair_ids, stop=lambda: False):
     _score(campaign, [(pid, *known[pid]) for pid in dict.fromkeys(pair_ids) if pid not in fresh], ctx, stop)
 
 
-def run(campaign, stop=lambda: False):
+def run(campaign, stop=lambda: False, retry_failed: bool = False):
     """@planks("When the connection judge assesses pair \"{pair_id}\"")
     @planks("When the connection scan resumes")
     @planks("When Pathfinder executes scan, peer, consolidation, and verification model requests")
@@ -337,7 +341,7 @@ def run(campaign, stop=lambda: False):
     if mode(campaign) == "row":
         from . import scan_rows
         return scan_rows.run(campaign, stop)
-    seen = done(campaign)
+    seen = {r["pair_id"] for r in rows(campaign) if _scored(r)} if retry_failed else done(campaign)
     ctx = context_of(campaign)
     _score(campaign, [(pid, q, p) for pid, q, p in pairs(campaign) if pid not in seen], ctx, stop)
 
@@ -364,7 +368,8 @@ def _score(campaign, todo, ctx, stop):
             request = transport.ModelRequest(
                 identity=f"{pid}:scan:{attempt}" + (f":{pctx['sha256'][:12]}" if pctx else ""),
                 prompt=render(campaign, q, p, pctx), model=campaign.scan_model,
-                tools=False, search=False, cwd=campaign.path("scan-work"), timeout=600, thread=pid,
+                tools=False, search=False, cwd=campaign.path("scan-work"),
+                timeout=int(settings(campaign).get("seconds", DEFAULT_SECONDS)), thread=pid,
                 stage="scan", actor="judge", schema=contract)
             try:
                 r = transport.execute(campaign, request)

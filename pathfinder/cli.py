@@ -40,8 +40,9 @@ def main(argv=None):
     so.add_argument("--side", choices=["Q", "P", "both"], default="both")
     pf = sub.add_parser("prefetch", help="before research: the sources of each shortlisted pair's papers, their references and the papers citing both, into the cache")
     pf.add_argument("pairs", nargs="*", help="default: every shortlisted pair")
-    sub.add_parser("scan", help="phase A: score every pair").add_argument(
-        "--rescan", nargs="+", metavar="PAIR", help="score these pairs again against scan-context.json, appending their rows")
+    sc = sub.add_parser("scan", help="phase A: score every pair")
+    sc.add_argument("--rescan", nargs="+", metavar="PAIR", help="score these pairs again against scan-context.json, appending their rows")
+    sc.add_argument("--retry-failed", action="store_true", help="by pair: also score again the pairs whose row holds an error and no score")
     s = sub.add_parser("select", help="freeze the top cut, or every pair at or above --min-score, as shortlist.json")
     s.add_argument("--cut", type=float); s.add_argument("--min-score", type=float); s.add_argument("--force", action="store_true")
     s.add_argument("--per-paper", type=int, help="at most this many pairs per paper; the next best pairs take the places")
@@ -222,6 +223,11 @@ def main(argv=None):
     if collection.enabled(c) and ns.cmd not in (
             "research", "state", "health", "stop", "playbook", "economy", "serve", "view"):
         raise collection.Refused("restricted collection permits research and read-only operational commands only")
+    if ns.cmd == "scan" and runner.stopped(c):                # nothing would be scored: say why, and start no run
+        from .admission import _stop_marker
+        print(f"scan not started: a stop marker is present (reason: {_stop_marker(c) or 'none given'}); "
+              "remove it with `pathfinder stop --clear`")
+        return 1
     if ns.cmd in DISPATCHING and ns.cmd != "research":       # research opens its own run inside runner.run
         from . import provenance
         try:
@@ -270,7 +276,7 @@ def _dispatch(ns, c):
         if ns.rescan:
             scan.rescan(c, ns.rescan, stop=lambda: runner.stopped(c))
         else:
-            scan.run(c, stop=lambda: runner.stopped(c))
+            scan.run(c, stop=lambda: runner.stopped(c), retry_failed=ns.retry_failed)
     elif ns.cmd == "select":
         out = select.run(c, ns.cut, ns.force, ns.min_score, ns.per_paper)
         print(f"selected {out['n_selected']} of {out['n_scored']} " + (f"at {out['cut']}%" if out["cut"] is not None else f"at score >= {out['min_score']}")
