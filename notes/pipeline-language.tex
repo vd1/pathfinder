@@ -301,10 +301,12 @@ papers that bear on its use case.}
   cut by hand         a person chooses, and the choice is recorded
 \end{lstlisting}
 A cut may name its result where it is made: \texttt{cut above t -> Sel}.
-The type of \texttt{Sel} follows from the graph it is cut out of, so it is
-not written a second time. A selection gets an entry in the corpora block
-only when a later graph is built on it, since it then needs a
-\texttt{read as} line.
+A scan and its cut are thus stated once, in the pipeline. A selection gets
+an entry in the corpora block only when a later graph is built on it. The
+entry has no \texttt{from} line. It gives the \texttt{read as} line, which
+the next scan needs, and the type. The type could be worked out by following
+the cut back to its graph. We write it all the same, to spare the reader
+that walk, and a runner checks that it agrees.
 
 A scan may also answer \texttt{not checkable}: the text shown does not
 allow a judgement, as when an abstract stands for a paper. Two scores cannot
@@ -636,15 +638,9 @@ corpora
   Zoo : algorithm paper
     from     the nobel campaign's corpus Z
   Sel1 : edge(U, A)
-    from     cut(scan(G1, Fit))
     read as  use case + primitive + connexion
   Sel2 : edge(Sel1, F)
-    from     cut(scan(G2, Adds))
     read as  use case + primitive + paper + connexion
-  Few : edge(Sel2, Zoo)
-    from     cut(scan(G3, Impl))
-  Notes : note(Few)
-    from     research(Few)
 questions
   Fit  : (U, A)      "Could primitive a do real work in use case u, and
                       under what conditions on input and output?"
@@ -662,10 +658,10 @@ graph
   G2 = join(Sel1, F) on use case            # edges of G1 as vertices
   G3 = join(Sel2, Zoo) on primitive         # edges of G2 as vertices
 pipeline
-  scan(G1, Fit);  cut by hand
+  scan(G1, Fit);  cut by hand -> Sel1
   table(U, F)
-  scan(G2, Adds); cut by hand
-  scan(G3, Impl); cut by hand
+  scan(G2, Adds); cut by hand -> Sel2
+  scan(G3, Impl); cut by hand -> Few
   research(Few) -> Notes                    # the only research
   report
 \end{lstlisting}
