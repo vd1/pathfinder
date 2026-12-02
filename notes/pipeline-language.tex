@@ -21,7 +21,8 @@
   sensitive=true,
   morecomment=[l]{\#},
   moredelim=[s][\color{pfquote}]{"}{"},
-  literate={grows\ by}{{\textcolor{pffield}{grows by}}}8 {read\ as}{{\textcolor{pffield}{read as}}}7
+  literate={grows\ by}{{\textcolor{pffield}{grows by}}}8
+           {fed\ by}{{\textcolor{pffield}{fed by}}}6 {read\ as}{{\textcolor{pffield}{read as}}}7
            {by\ hand}{{\textcolor{pfverb}{by hand}}}7,
 }
 \lstset{language=pf,
@@ -64,13 +65,13 @@ those to produce new ones. The method can be deployed in very diverse
 knowledge neighbourhoods. Most examples below belong to the world of
 quantum computing.
 
-We propose a notation, or description language, for pathfinder-based
+We propose a notation, or description language, for Pathfinder-based
 agentic systems. The idea came out of planning a nested campaign, where the
 pairs selected by one scan become one side of the next. We wanted to be
 able to write short descriptions that a person can read and that an agent
 can carry out.
 
-Currently a pathfinder deployment is described by low-level objects: a
+Currently a Pathfinder deployment is described by low-level objects: a
 table row, a plan in prose, and a campaign directory. This is enough for AI
 agents to work but quite opaque. In particular none of the three components
 shows the shape of the work: which knowledge corpora are collided, where
@@ -80,7 +81,7 @@ notation can also cover agentic tasks that at the moment are left implicit.
 An example is the work done between campaigns, such as building/extending a
 corpus from the outputs of an earlier scan, which is done separately by the
 operating agent. Our notation captures this additional side-work and unifies
-all aspects of the deployment of a pathfinder-based system.
+all aspects of the deployment of a Pathfinder-based system.
 
 
 More specifically we set out four goals for the notation, given below in order of
@@ -88,7 +89,7 @@ increasing ambition:
 \begin{enumerate}
 \item \textbf{Pleasing to read and communicate.} A language that suits
 those who set up and use Pathfinder instances, and that one can show to
-people who do not and may be incited thereby to do it.
+others who may be incited thereby to do it.
 \item \textbf{Suggestive of composition.} This may be the most important
 point: oftentimes, one instance takes the output of another, as in the
 nested qaf campaign below. The language should be conducive to such compositions.
@@ -100,14 +101,14 @@ within budgets and gates they cannot remove.
 \end{enumerate}
 
 This note serves the first two goals and prepares the third. The fourth
-should just happen if the notation and intentions is well enough
+should just happen if the notation and intentions are well enough
 documented.
 
 \section{The language}\label{sec:language}
 
 A deployment consists in the following components:
 \begin{itemize}
-\item two \textbf{corpora} where each corpus is seen as a set of vertices of one type:
+\item one or more \textbf{corpora} where each corpus is seen as a set of vertices of one type:
 papers, problems, algorithmic primitives, trading rules, goals of a proof.
 \item a \textbf{question} is what is asked of an edge. It names its two
 sides, a relation between them and a criterion of interest.
@@ -122,7 +123,7 @@ and obtain different scores]
 verdict.
 \end{itemize}
 
-Accordingly, a pathfinder deployment description has four declarations and
+Accordingly, a Pathfinder deployment description has four declarations and
 then the pipeline.
 
 \begin{lstlisting}
@@ -145,7 +146,8 @@ A declaration gives a name and the type of an item, then one fact per line.
 corpora
   NAME : item type
     from      where the items come from
-    grows by  what adds items while the deployment runs
+    fed by    what the outside world adds while it runs
+    grows by  what its own outputs add
     read as   the text that stands for an item in a scan
     private
 \end{lstlisting}
@@ -155,9 +157,13 @@ Only the first two lines are required.
 \item[from]
 The origin: a given list, a search that the pipeline specifies, or the
 output of an earlier step, such as selected edges or notes.
+\item[fed by]
+External growth. Items arrive while the deployment runs, as with a daily
+feed. The deployment can filter them and does not produce them.
 \item[grows by]
-A corpus is frozen unless this line is present. The line names what feeds
-it, so the loops of a deployment can be read from its declarations.
+Internal growth. Items are made by the deployment itself, such as the leads
+or the cards drawn out of its notes. What follows must be an output of the
+deployment. A corpus is frozen unless one of these two lines is present.
 \item[read as]
 A scan does not read an item whole. It is handed a text for each end of an
 edge: the abstract of a paper, its full text, a summary of a card. This line
@@ -296,6 +302,25 @@ becomes a vertex, and is joined to finance papers.
 vertices. Nominations add edges. Precedents remove edges. When a corpus
 grows, the weights already computed may go stale: statarb refreshes a
 bounded batch of them after each new card.
+
+The two kinds of growth behave differently, which is why they are declared
+on separate lines.
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+ & \texttt{fed by} (external) & \texttt{grows by} (internal) \\
+\midrule
+Source & the world & the deployment's own outputs \\
+Shape & a service that never ends & a loop that may reach a fixed point \\
+Rerun & only against a stored snapshot & determined by the record \\
+Privacy & set by the declaration & inherited from what it is made of \\
+Control & filtered & capped by a budget \\
+\bottomrule
+\end{tabular}
+\end{center}
+The feedback loops of a deployment are exactly its \texttt{grows by} lines.
+The queue of statarb has both: a daily feed, and the leads that its own
+research suggests. In proofTree both sides grow, and both internally.
 
 \subsection{Verbs}
 
@@ -436,7 +461,8 @@ corpora
     grows by  cards(Notes)
   Queue : paper
     from      arxiv q-fin
-    grows by  the daily feed, resolve(Leads)
+    fed by    the daily feed
+    grows by  resolve(Leads)
   Notes : note(paper)
     from      research
   Leads : paper | search
@@ -631,7 +657,7 @@ one finding at a time.
 corpora
   Candidates : finding
     from      scanner(feeds)
-    grows by  each run of the scanner
+    fed by    each run of the scanner
 questions
   Supports : (finding)  "Which vendor supports which application, on what
                          evidence?"
@@ -651,7 +677,7 @@ produces a briefing.
 corpora
   Items : news item
     from      a fixed list of feeds
-    grows by  the daily run
+    fed by    the daily run
 questions
   Scope    : (item)  "Is this item in scope?"
   Grounded : (item)  "Is its claim grounded against the state of the art?"
@@ -670,7 +696,7 @@ builds investor profiles and network maps from them.
 corpora
   Events : financing event
     from      scan(12 sources, 28 companies)
-    grows by  each scan
+    fed by    each scan
   Investors : organisation
     from      promote(Events)
 questions
@@ -768,11 +794,11 @@ written down, and the choice is between pair and row.
 \toprule
  & By pair & By row \\
 \midrule
-Calls for $n$ papers and $m$ cards & $n \times m$ & $n$ \\
-What the agent compares & nothing & the cards with one another \\
+Calls ($n$ papers, $m$ cards) & $n \times m$ & $n$ \\
+What the agent compares & nothing & the cards together \\
 ``No card fits this paper'' & inferred, $m$ low scores & said in one call \\
 A score depends on & its two ends only & the other cards shown too \\
-A new card & adds edges, changes none & old rows are no longer comparable \\
+A new card & adds edges only & old rows not comparable \\
 Attention to each edge & full & shared across the row \\
 \bottomrule
 \end{tabular}
