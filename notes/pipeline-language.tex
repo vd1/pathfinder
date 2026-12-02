@@ -1,7 +1,7 @@
 \documentclass[12pt]{article}
 \frenchspacing
 \usepackage[margin=2.5cm]{geometry}
-\usepackage[T1]{fontenc}
+% \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{enumitem}
 \usepackage{booktabs}
@@ -38,7 +38,6 @@
 }
 \usepackage[hidelinks]{hyperref}
 \setlist{itemsep=2pt,topsep=4pt}
-\frenchspacing
 
 \title{A description language for Pathfinder deployments}
 \author{Design note}
@@ -48,41 +47,41 @@
 \maketitle
 
 \begin{abstract}
-We write every Pathfinder deployment in the same short abstract notation:
-corpora, questions and a graph of candidates are declared first, then a
-verb-based pipeline that operates over the said corpora is described. We
-show how a dozen deployments can be described succinctly, and how their
-differences show at a glance. We then say what the notation leaves out, and
-what it would take to execute a description, nested instances included.
+Pathfinder is an agentic method to create and pursue novel scientific
+ideas. In this note we write every Pathfinder deployment in the same short
+abstract notation: corpora, questions and a graph of candidates are
+declared first, then a verb-based pipeline that operates over the said
+corpora is described. We show how a dozen deployments can be described
+succinctly, and how their differences show at a glance. We then say what
+the notation leaves out, and what it would take to execute a description,
+nested instances included.
 \end{abstract}
 
 \section{Introduction}
 First a short reminder: Pathfinder is an agentic method to create and
 pursue novel scientific ideas, as well as a robust engine to run instances
-(aka deployments). The idea is simple: one defines various sets of
-knowledge units (typically arxiv papers) and sets agents to scan for
-connexions between them, and, as the opportunity may occur, to research
-those to produce new ones. The method can be deployed in very diverse
-knowledge neighbourhoods. Most examples below belong to the world of
-quantum computing.
+(aka deployments). One defines various corpora, ie sets of knowledge units
+(typically sets of arxiv papers), and use agents to scan for connexions
+between them, and, as the opportunity may occur, to research the most
+interesting ones and produce new scientific outputs. The method can be
+deployed in very diverse knowledge neighbourhoods. Most examples below
+belong to the world of applications of quantum computing.
 
-We propose a notation, or description language, for Pathfinder-based
-agentic systems. The idea came out of planning a nested campaign, where the
-pairs selected by one scan become one side of the next. We wanted to be
-able to write short descriptions that a person can read and that an agent
-can carry out.
+In this paper, we propose a notation, or description language, for
+Pathfinder-based agentic systems. We want to be able to write short
+descriptions that a person can read and that an agent can carry out.
 
 Currently a Pathfinder deployment is described by low-level objects: a
 table row, a plan in prose, and a campaign directory. This is enough for AI
-agents to work but quite opaque. In particular none of the three components
-shows the shape of the work: which knowledge corpora are collided, where
-humans intervene, what comes back as input, how the knowledge process feeds
-back on itself etc. All such can be made clear using our notation. The same
+agents to work but not human-friendly. In particular none of the three
+components shows: which knowledge corpora are collided, where humans
+intervene, what comes back as input, how the knowledge process feeds back
+on itself, etc. All such can be made clear using our notation. The same
 notation can also cover agentic tasks that at the moment are left implicit.
 An example is the work done between campaigns, such as building/extending a
 corpus from the outputs of an earlier scan, which is done separately by the
-operating agent. Our notation captures this additional side-work and unifies
-all aspects of the deployment of a Pathfinder-based system.
+operating agent. Our notation captures this additional side-work and
+unifies all aspects of the deployment of a Pathfinder-based system.
 
 
 More specifically we set out four goals for the notation, given below in order of
