@@ -1,4 +1,4 @@
-\documentclass[11pt]{article}
+\documentclass[12pt]{article}
 \frenchspacing
 \usepackage[margin=2.5cm]{geometry}
 \usepackage[T1]{fontenc}
@@ -48,58 +48,82 @@
 \begin{abstract}
 We write every Pathfinder deployment in the same short abstract notation:
 corpora, questions and a graph of candidates are declared first, then a
-pipeline consisting of a few verbs is described. We show how a dozen
-deployments can be described succinctly, and their differences show at a
-glance. We then say what the notation leaves out, and what it would take to
-execute a description, nested instances included.
+verb-based pipeline that operates over the said corpora is described. We
+show how a dozen deployments can be described succinctly, and how their
+differences show at a glance. We then say what the notation leaves out, and
+what it would take to execute a description, nested instances included.
 \end{abstract}
 
-Currently a deployment is described by a table row, a plan in prose, and a
-campaign directory. None of the three shows the shape of the work: which
-sets are collided, where a person decides, what comes back as input. The
-engine runs one campaign. The work between campaigns, such as building a
-corpus from the outputs of an earlier scan, is done by hand by the
-operating agent.
+\section{Introduction}
+First a short reminder: Pathfinder is an agentic method to create and
+pursue novel scientific ideas, as well as a robust engine to run instances
+(aka deployments). The idea is simple: one defines various sets of
+knowledge units (typically arxiv papers) and sets agents to scan for
+connexions between them, and, as the opportunity may occur, to research
+those to produce new ones. The method can be deployed in very diverse
+knowledge neighbourhoods. Most examples below belong to the world of
+quantum computing.
 
-The notation below came out of planning a nested campaign, where the pairs
-selected by one scan become one side of the next. We wanted to be able to
-write short descriptions that a person can read and that an agent can carry
-out.
+We propose a notation, or description language, for pathfinder-based
+agentic systems. The idea came out of planning a nested campaign, where the
+pairs selected by one scan become one side of the next. We wanted to be
+able to write short descriptions that a person can read and that an agent
+can carry out.
 
-We had four goals in order of increasing ambition:
+Currently a pathfinder deployment is described by low-level objects: a
+table row, a plan in prose, and a campaign directory. This is enough for AI
+agents to work but quite opaque. In particular none of the three components
+shows the shape of the work: which knowledge corpora are collided, where
+humans intervene, what comes back as input, how the knowledge process feeds
+back on itself etc. All such can be made clear using our notation. The same
+notation can also cover agentic tasks that at the moment are left implicit.
+An example is the work done between campaigns, such as building/extending a
+corpus from the outputs of an earlier scan, which is done separately by the
+operating agent. Our notation captures this additional side-work and unifies
+all aspects of the deployment of a pathfinder-based system.
+
+
+More specifically we set out four goals for the notation, given below in order of
+increasing ambition:
 \begin{enumerate}
-\item \textbf{Pleasing to read.} A language that suits those of us who set up
-and use Pathfinder instances, and that we can show to people who do not use
-Pathfinder yet.
-\item \textbf{Suggestive of composition.} One instance takes the output of
-another, as in the nested qaf campaign below.
+\item \textbf{Pleasing to read and communicate.} A language that suits
+those who set up and use Pathfinder instances, and that one can show to
+people who do not and may be incited thereby to do it.
+\item \textbf{Suggestive of composition.} This may be the most important
+point: oftentimes, one instance takes the output of another, as in the
+nested qaf campaign below. The language should be conducive to such compositions.
 \item \textbf{Executable without ambiguity.} A runner carries out a
-description, and two runs of the same description do the same work.
+description, using sensible default options, and two runs of the same
+description do the same work.
 \item \textbf{Programmable by agents.} Agents write descriptions themselves,
 within budgets and gates they cannot remove.
 \end{enumerate}
 
-This note serves the first two goals and prepares the third.
+This note serves the first two goals and prepares the third. The fourth
+should just happen if the notation and intentions is well enough
+documented.
 
 \section{The language}\label{sec:language}
 
-\subsection{Objects}
-
-A deployment consists in the following:
+A deployment consists in the following components:
 \begin{itemize}
-\item two \textbf{corpora} where each corpus is a set of vertices of one type:
-papers, problems, primitives, goals of a proof.
+\item two \textbf{corpora} where each corpus is seen as a set of vertices of one type:
+papers, problems, algorithmic primitives, trading rules, goals of a proof.
 \item a \textbf{question} is what is asked of an edge. It names its two
 sides, a relation between them and a criterion of interest.
-\item A \textbf{candidate graph} with an edge for every pair of which a
+\item a \textbf{candidate bipartite graph} on the two corpora,
+with an edge for every pair of which a
 question is asked. It may be complete, or sparse.
-\item A \textbf{weighting} is the result of a scan: under one question, each
-edge gets a score and a short text, its connexion.
-\item A \textbf{note} is the result of research on an edge. It carries a
+\item a \textbf{scoring} of each edge is the result of a scan: under the
+given question, each edge gets a score and a short text explaining the connexion
+relative to the question. [one can build several questions over the same graph,
+and obtain different scores]
+\item a \textbf{note} is the result of research on an edge. It carries a
 verdict.
 \end{itemize}
 
-A description has four declarations and then the pipeline.
+Accordingly, a pathfinder deployment description has four declarations and
+then the pipeline.
 
 \begin{lstlisting}
 corpora      the vertices
@@ -108,8 +132,10 @@ graph        which edges are candidates
 pipeline     what is done, in order
 \end{lstlisting}
 
-Every name used in a pipeline must be declared. A runner rejects a
+Names used in a pipeline are expected to be declared. A strict runner will reject a
 description that breaks this rule.
+
+Let us look at each component in turn.
 
 \subsection{Corpora}
 
@@ -844,7 +870,7 @@ The nested qaf campaign is the natural first test: it is small, nested and
 planned. statarb is the hard test, since its loop already runs every day
 through its own adapter.
 
-\section{Open questions}
+\section{Open questions and further remarks}
 
 \begin{enumerate}
 \item What does the engine already expose for the steps between campaigns,
@@ -860,4 +886,21 @@ pipeline?
 one deployment is another with a feedback step added?
 \end{enumerate}
 
+
+The above can be seen as a tool and inquiry into building knowledge processing machines.
+
+An example: checking whether a set of quantum papers (eg vendor
+application papers) decompose nicely into the primitives of qap-atlas
+can be seen as a matching problem where the question is ``does the quantum
+load in paper $p$ map to the primitive $a$ of the Atlas''
+
+An important, seemingly trivial, ingredient of these knowledge machines is that when results
+are packaged into reports, notes, cards: whichever form of conditioning is
+suitable for compounding/re-use in the machine.
+
+Naive question: are quantum primitives in the qap-atlas primarily a way for us to organise
+the notion fo quantum algo, or do they genuine generative power? From the
+algo/algo (nobel) deployment it seems more the former, since output paers
+of noble score higher than the ones generated by colliding directly
+primitives.
 \end{document}
