@@ -41,7 +41,7 @@
 
 \title{A description language for Pathfinder deployments}
 \author{Design note}
-\date{1 December 2026}
+\date{2 December 2026}
 
 \begin{document}
 \maketitle
@@ -171,7 +171,7 @@ A corpus is public unless stated.
 \end{description}
 
 We do not declare sizes. The size of a collected or derived corpus is known
-only after a cut.
+only after a filter.
 
 Three rules follow from the declarations.
 \begin{enumerate}
@@ -249,7 +249,7 @@ question. When a line is absent the default holds.
 \end{center}
 Research always returns a note. Labels on its line are a verdict the note
 carries. A paper is not a return of research: it comes from \texttt{paper},
-after a rating and a cut,
+after a rating and a filter,
 \texttt{rate(Notes, Worth); keep above 7 -> Good; paper(Good)}.
 
 Research may sharpen the question it was given, or replace it. A note states
@@ -275,7 +275,7 @@ The edges are the candidates a scan assesses, so the size of a scan can be
 read from the description. Its cost also depends on batching and retries.
 
 Whatever its start, the graph ends sparse: a scan weights the edges and a
-cut removes most of them (Figure~\ref{fig:graph}). The grid is only the
+filter removes most of them (Figure~\ref{fig:graph}). The grid is only the
 complete graph, and has no special status.
 
 \begin{figure}[ht]
@@ -297,7 +297,7 @@ complete graph, and has no special status.
   \draw[very thick] (u2)--(a3);
   \draw[thick] (u3)--(a4);
   \draw[thick] (u1)--(a3);
-  \node[font=\small] at (1.1,-4.5) {scan, then cut};
+  \node[font=\small] at (1.1,-4.5) {scan, then filter};
 \end{scope}
 \begin{scope}[xshift=9.6cm]
   \node[e] (s1) at (0,-0.8) {$u_1a_1$};
@@ -310,15 +310,15 @@ complete graph, and has no special status.
   \node[font=\small] at (1.3,-4.5) {$G_2$: edges become vertices};
 \end{scope}
 \end{tikzpicture}
-\caption{A candidate graph, its cut, and nesting. Left: every use case
+\caption{A candidate graph, its filter, and nesting. Left: every use case
 against every primitive. Middle: the edges that survive the scan and the
-cut. Right: each surviving edge is a vertex of the next graph, joined to the
+filter. Right: each surviving edge is a vertex of the next graph, joined to the
 papers that bear on its use case.}
 \label{fig:graph}
 \end{figure}
 
-\paragraph{Cuts.} A cut keeps a subgraph, and says by which rule. It is
-written \texttt{keep}, since the rule names what survives.
+\paragraph{Filters.} A filter keeps part of a graph. It is written
+\texttt{keep}, followed by the rule that says what survives.
 \begin{lstlisting}
   keep above t         every edge scoring at least t
   keep top k           the k best edges overall
@@ -328,33 +328,33 @@ written \texttt{keep}, since the rule names what survives.
   keep by hand         a person chooses, and the choice is recorded
   keep l              every edge or vertex whose answer carries the label l
 \end{lstlisting}
-A cut may name its result where it is made: \texttt{keep above t -> Sel}.
+A filter may name its result where it is made: \texttt{keep above t -> Sel}.
 The arrow has this one meaning, naming a result. Steps in sequence are
 separated by a semicolon, and a count is a fact about one run, so it goes
 in a comment. A result is named for what it holds. The names then read down
 the column as a summary of the pipeline: in the review of
 Section~\ref{sec:review} they are Weak, Near, Clash, MisC, MisS, Hard and
 Issues.
-A scan and its cut are thus stated once, in the pipeline. A selection gets
+A scan and its filter are thus stated once, in the pipeline. A selection gets
 an entry in the corpora block only when a later graph is built on it. The
 entry has no \texttt{from} line. It gives the \texttt{read as} line, which
 the next scan needs, and the type. The type could be worked out by following
-the cut back to its graph. We write it all the same, to spare the reader
+the filter back to its graph. We write it all the same, to spare the reader
 that walk, and a runner checks that it agrees.
 
 A question may let a scan answer \texttt{cannot tell}, with the line
 \texttt{scan: score, or cannot tell}: the text shown does not
 allow a judgement, as when an abstract stands for a paper. Two scores cannot
-say this, since a zero reads as ``no problem''. A cut says where such edges
+say this, since a zero reads as ``no problem''. A filter says where such edges
 go, for instance \texttt{keep above t, or cannot tell}, so that research
 reads what the scan could not.
 
-A cut must fit what the scan returns. \texttt{above t} and \texttt{top k}
-need a score, and \texttt{keep l} needs a label. A runner refuses a cut
+A filter must fit what the scan returns. \texttt{above t} and \texttt{top k}
+need a score, and \texttt{keep l} needs a label. A runner refuses a filter
 that asks for what its scan does not return.
 
-The rules differ in what they leave. A cut above a threshold can leave a
-use case with no edge at all. A cut per vertex gives an answer on every use
+The rules differ in what they leave. A threshold can leave a
+use case with no edge at all. A rule per vertex gives an answer on every use
 case.
 
 \paragraph{Nesting.} The selected edges of one graph become vertices of the
@@ -795,7 +795,7 @@ pipeline
 
 \begin{enumerate}
 \item \textbf{Each deployment fits in about fifteen lines.} The question,
-the graph, the cut and the loop are visible at once.
+the graph, the filter and the loop are visible at once.
 \item \textbf{The two families differ by their questions.} An intake layer
 asks one-sided questions and enumerates no graph. This is the earlier remark
 that an intake layer is an engine deployment waiting for a question, read
@@ -900,7 +900,7 @@ On a graph over one set each pair is seen twice, once from each end. An edge
 is kept if either end nominates it.
 
 Beyond a few hundred cards a row no longer gets even attention. The remedy
-is nesting: scan papers against families of cards, cut, then scan each
+is nesting: scan papers against families of cards, filter, then scan each
 surviving pair against the cards of its family.
 
 \textbf{What belongs to policy.} While the question is about one edge, the
@@ -928,7 +928,7 @@ What a person writes and shows: corpora, questions, graph, pipeline. It
 stays short. It contains no version, no seed and no file path.
 \item[The runner's record]
 What execution adds: the version of every item, the revision of each prompt,
-each cut as it was made, the budget spent, the engine release. Nobody writes
+each filter as it was made, the budget spent, the engine release. Nobody writes
 it by hand. The runner produces it, and a rerun reads it.
 \end{description}
 
@@ -944,7 +944,7 @@ runner's record, as versions do. What must be settled before a run, such as
 tie-breaking, is policy. The text stays short
 because the record takes the rest.
 \item \textbf{Runs can be compared.} Two records of one text show what
-varied: the cut, the model, the version of a corpus. A repeat experiment is
+varied: the filter, the model, the version of a corpus. A repeat experiment is
 one text run twice.
 \item \textbf{It matches the engine.} Inside one campaign,
 \texttt{campaign.json} is written by a person, and the receipts, the frozen
@@ -979,7 +979,7 @@ We propose four design rules.
 \begin{enumerate}
 \item \textbf{The runner lives outside the engine.} Sources and policy
 belong to the deployment, as they do today.
-\item \textbf{Human gates are part of the language.} A cut by hand suspends
+\item \textbf{Human gates are part of the language.} A choice by hand suspends
 the run.
 \item \textbf{Every loop carries a budget.} A corpus fed by its own outputs
 can grow without bound.
@@ -1000,7 +1000,7 @@ and what would a runner have to add?
 statarb has a rule for this. Should the language state one?
 \item Is a graph over three corpora ever needed, or do edges as vertices
 cover every case?
-\item How does a runner record a human cut so that a rerun gives the same
+\item How does a runner record a choice made by hand so that a rerun gives the same
 pipeline?
 \item Can two descriptions be compared mechanically, for example to say that
 one deployment is another with a feedback step added?
