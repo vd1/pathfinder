@@ -47,13 +47,12 @@
 \maketitle
 
 \begin{abstract}
-Pathfinder is an agentic method to create and pursue novel scientific
-ideas. In this note we write every Pathfinder deployment in the same short
-abstract notation: corpora, questions and a graph of candidates are
-declared first, then a verb-based pipeline that operates over the said
-corpora is described. We show how a dozen deployments can be described
-succinctly, and how their differences show at a glance. We then say what
-the notation leaves out, and what it would take to execute a description,
+Pathfinder is an agentic method to create and pursue novel scientific ideas. In
+this note we propose a notation for Pathfinder deployments: corpora, questions
+and a graph of candidates are declared first, then a verb-based pipeline that
+operates over the graph is described. We show how a dozen deployments can
+be described succinctly, and how their differences show at a glance. We then say
+what the notation leaves out, and what it would take to execute a description,
 nested instances included.
 \end{abstract}
 
@@ -207,8 +206,8 @@ question is another weighting, with other scores.
 \item \textbf{A question is typed.} A question of type \texttt{(U, A)} cannot
 be asked of an edge of \texttt{Sel x F}.
 \item \textbf{A question may have one side.} ``Is this item in scope?'' is a
-question about one vertex. An intake layer is a deployment whose questions
-all have one side, and which has no candidate graph to enumerate.
+question about one vertex. Intake layers use such questions to keep or drop
+each arriving item.
 \end{enumerate}
 
 \textbf{A side may be a set.} A question of type \texttt{(C, set of S)} is
@@ -730,7 +729,12 @@ pipeline
 
 \subsection{Intake layers}
 
-An intake layer has one-sided questions and no candidate graph to enumerate.
+An intake layer builds a corpus. It is mostly a first step in the
+construction of a Pathfinder instance: the vendor side of agQSL supplies
+both corpora of agQSL v3 and the companies of iqQSL. An intake layer ranks
+nothing. It keeps or drops each arriving item on its own, and treats every
+item it keeps. It may ask a question with two sides,
+and it may link what it admits into a graph of which no question is asked.
 
 \paragraph{agQSL vendor side.}
 A record of which quantum vendor supports which application, and on what
@@ -796,10 +800,10 @@ pipeline
 \begin{enumerate}
 \item \textbf{Each deployment fits in about fifteen lines.} The question,
 the graph, the filter and the loop are visible at once.
-\item \textbf{The two families differ by their questions.} An intake layer
-asks one-sided questions and enumerates no graph. This is the earlier remark
-that an intake layer is an engine deployment waiting for a question, read
-off the notation.
+\item \textbf{The two families differ by their filters.} An engine
+deployment ranks, because research is scarce. An intake layer ranks nothing
+and treats all it keeps. What it admits is a corpus, ready for an engine
+deployment to scan.
 \item \textbf{The size of a scan is readable.} It is the number of edges:
 924 for the first qaf scan, 8,385 for nobel, 164 for proofTree where the
 grid would be 882.
@@ -815,8 +819,8 @@ edges into vertices. The table needed two
 columns and a paragraph to say so.
 \item \textbf{Oddities stand out.} canon has no scan. qap-atlas samples
 where the others scan. statarb has two feedback paths, into its queue and into its house cards.
-\item \textbf{It suggests moves.} qsens and iqQSL each lack a second corpus
-and a two-sided question.
+\item \textbf{It suggests moves.} qsens and iqQSL have each built a
+corpus, and no question yet ranks pairs on it.
 The first qaf pilot has both corpora and a question, and no campaign yet.
 \end{enumerate}
 
