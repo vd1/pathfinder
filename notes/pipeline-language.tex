@@ -287,6 +287,7 @@ graph
   G = join(N, Z) on key              an edge where two items share a key
   G = import(...)                    edges brought in
   G = R + J                          union of two graphs
+  G = R - X                          a graph less the links of another
   G(x, y) if ...                     computed from graphs or corpora
 \end{lstlisting}
 
@@ -297,6 +298,11 @@ judgement. Two graphs on the same two corpora may be joined with
 source it came from, and both sources when it is in both. Selections of
 different shapes may be joined in the same way as the argument of
 \texttt{research}, and each member keeps the question that selected it.
+\texttt{R - X} is \texttt{R} without the links that are in \texttt{X}, as
+when qap-atlas removes the pairs for which a precedent is known. A join
+needs a key that both corpora carry. When the key of one side comes from a
+map kept elsewhere, the map is written after \texttt{by}, as a source is:
+\texttt{join(Novel, Zoo) on primitive by a map of papers to cards}.
 
 A graph made by an action is written with \texttt{links} and its source.
 A graph computed from other graphs or from corpora is written as a rule.
@@ -422,8 +428,8 @@ vertices. Nominations add edges. Precedents remove edges. A graph written
 with \texttt{by} and a source grows when that source is run again, which
 the pipeline writes \texttt{H += search(S)}. An item found at the far end
 of a new link joins its corpus. When a corpus
-grows, the weights already computed may go stale: statarb refreshes a
-bounded batch of them after each new card.
+grows, the weights already computed may go stale: statarb scans a bounded
+batch of them again before its next pick.
 
 The two kinds of growth behave differently, which is why they are declared
 on separate lines.
@@ -644,12 +650,20 @@ graph
   G = Queue x H
 pipeline
   every day:
-    scan(G, Trade)                       # one score per paper
-        # a new card makes earlier scores stale;
-        # a bounded batch is scored again
+    scan(unscored papers of G, Trade)    # one score per paper
     for paper in top(Queue, 5):
+      scan again stale papers, within a cap        # before each pick
       Notes += research(paper, H)        # names its parent card
       code; backtest; review; paper-trade (frozen)
+  on a new card c of H:
+    stale(p) if p was scored before c    # p in Queue
+policy
+  scan    one call per batch of papers; shown the house's own cards
+          whole and a selection of the cards grown from notes; the
+          record lists the cards shown
+  stale   a bounded batch is scanned again: papers matched to the
+          newest cards, then the oldest scores, then the best ones;
+          a cap per pick and per day
 \end{lstlisting}
 
 \paragraph{proofTree.}
@@ -660,27 +674,44 @@ explains a step of it. It has a subsection of its own
 \paragraph{nobel.}
 A search for new quantum algorithms. Papers of the Quantum Algorithm Zoo are
 crossed with each other, to ask whether a new or improved algorithm sits
-where two of them meet. The best notes are written up as
-papers, and the notes are rated blind.
+where two of them meet. Before research, each pair of the shortlist is
+checked against the literature and scanned again in the light of the check.
+The best notes are written up as papers, and the notes are rated blind.
 
 \begin{lstlisting}
 # nobel
 corpora
   Z : algorithm paper
     from  the top 100 of the Zoo's 474 papers, and 30 manuscripts
+  Prior : note(edge(Z, Z))
+    from     check
+    read as  verdict + prior work + the part left open
 questions
   Cross : (Z, Z)  "Is there a new or improved quantum algorithm at the
                    crossing of these two papers?"
+  Known : (Z, Z)  "Is the connexion found for this pair already
+                   published?"
+                  check: note + DONE | PARTLY | OPEN
 graph
   G = pairs(Z)                                           # 8,385
 pipeline
-  scan(G, Cross); keep
-  for pair: novelty check, co-citers, prefetch
-      -> rescan, formulate the question
+  scan(G, Cross)
+  repeat until no pair of Short is unchecked or stale:
+    keep top k of G                          -> Short
+    check(unchecked pairs of Short, Known)   -> Prior
+    scan again stale pairs of Short
+  on a new note n of Prior:
+    stale(e) if n is on e and e was scored before n    # e in G
   research -> note: DRAFT | PAUSE
   paper(DRAFT) -> release
   rate(note, blind, two readings)        # a measurement beside the pipeline
   catalogue(rated 7 or more)
+policy
+  check     one call with web search, given the papers that cite both
+  scan      one call per pair; a checked pair is shown its note of
+            Prior, and what is scored is then the part left open
+  research  starts from a question formulated from the pair and its
+            note of Prior; the sources are fetched beforehand
 \end{lstlisting}
 
 \paragraph{qap-atlas.}
@@ -793,7 +824,8 @@ questions
 graph
   G1 = U x A                                # 924
   G2 = join(Fits, F) on use case            # edges of G1 as vertices
-  G3 = join(Novel, Zoo) on primitive        # edges of G2 as vertices
+  G3 = join(Novel, Zoo) on primitive by a map of papers to cards
+                                            # edges of G2 as vertices
 pipeline
   scan(G1, Fit);  keep by hand -> Fits
   table(U, F)
@@ -941,7 +973,7 @@ described after the next subsection.
 The text \texttt{scan(G, Q)} says which edges are weighted and under which
 question. It does not say how the work is cut into calls to a model. Take a
 graph between papers and strategy cards, and a question about one paper and
-one card. There are two ways to scan it.
+one card. There are three ways to scan it.
 
 \begin{description}[leftmargin=2.2cm,style=nextline]
 \item[By pair]
@@ -950,6 +982,10 @@ score and a connexion.
 \item[By row]
 One call per paper, with every card in view. The agent returns only the
 edges worth keeping, and says nothing of the others.
+\item[By batch]
+One call for several papers, or for several edges, each of which gets its
+own judgement. It saves calls as a row does. A judgement may then depend on
+what else is in the call, as when the batch decides which cards are shown.
 \end{description}
 
 \begin{center}
@@ -978,7 +1014,8 @@ proved good at keeping or dropping and poor at ranking: scores given in
 different rows are not on one scale, the less so when a long row is cut into
 chunks. The proper use of a row is therefore a verb of its own, which
 returns a subgraph without weights, followed by a scan by pair of what it
-kept.
+kept. The engine has no such mode today: \texttt{nominate} runs as a scan
+by row, and its scores are dropped.
 \begin{lstlisting}
   nominate(G, Agrees) -> Near          # one call per vertex: keep or drop
   scan(Near, Agrees); keep top k per C  # one call per edge kept
@@ -996,12 +1033,14 @@ same graph. The weights are not the same, so the mode is policy and the
 runner's record must state it.
 
 A question about a vertex and all its neighbours is another question, and
-its type says so: \texttt{(C, set of S)}. It takes one call per vertex and
-returns one judgement for that vertex. It is not a scan by row, which
-returns a judgement on each edge. Here nothing is left to policy. The
-statarb drip is of this kind. Its judgement is against all the cards only
-while they fit in the prompt. Once a selection is shown, the judgement is
-against the selection, and the record must say which cards were shown.
+its type says so: \texttt{(C, set of S)}. It returns one judgement per
+vertex. It is not a scan by row, which returns a judgement on each edge.
+Two things are still policy: how many vertices share a call, and which
+neighbours are shown when they do not all fit in the prompt. The statarb
+drip is of this kind. One call scores a batch of papers, and a paper is
+judged against the cards shown in that call. Once a selection is shown, the
+judgement is against the selection, and the record must say which cards
+were shown.
 
 \section{Two levels: the reader's text and the runner's record}
 
