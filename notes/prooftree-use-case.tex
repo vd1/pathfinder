@@ -44,14 +44,15 @@ graph
   H = links(B, P) by search(S)           # each hit of a query of b
   N = links(B, P) by nomination          # a paper named for b
   L = H + N                    # 164 of 882 in one campaign, October 2026
-  R = links(Ledger, F) by diff                           # *
-      # a claim: its facet and those of its route; an obligation:
-      # its facet; a route: its facets; a premise: the facets of
-      # the claims and routes that cite it
   T = links(L, F) by scan                                # *
       # the links of L as vertices, each joined to the facets it
       # targets or needs; only a link scored against the ledger
       # has any
+  R(r, f) if  r is a claim or an obligation of f         # *
+          or  r is a route serving f
+          or  r is a premise cited by r2, and R(r2, f)
+          or  r is a claim made through r2, and R(r2, f)
+      # r and r2 in Ledger, f in F
 pipeline
   repeat cycle:
     H += search(S)                         # P grows with H and N
@@ -62,8 +63,7 @@ pipeline
     S += queries(Accounts); N += links named in Accounts
     Ledger += diff(Accounts)                             # *
   on a new Ledger record r:                              # *
-    the links of L that T joins to a facet of r in R,
-    if scored before r, are stale
+    stale(l) if R(r, f) and T(l, f) and l was scored before r
   report(Accounts)
 policy
   keep    by feasibility x gain; k is 1 or 2, among the links of
@@ -112,7 +112,9 @@ obligation each belong to one facet. A route names the facets it serves. A
 premise belongs to no facet: claims and routes cite it, and one premise may
 be cited under several facets and under several goals.
 The graph \texttt{R} records which facets a record reaches. For a premise
-these are the facets of whatever cites it.
+these are the facets of whatever cites it. \texttt{R} is computed from the
+records of the ledger, so it is written as a rule. \texttt{T} is made by
+the scan, so it is written with \texttt{links}.
 
 A scan of a link returns, with its score, two lists of facets: those the
 link would contribute to and those it depends on. The graph \texttt{T}

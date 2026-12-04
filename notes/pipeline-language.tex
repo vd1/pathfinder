@@ -279,6 +279,7 @@ graph
   G = join(N, Z) on key              an edge where two items share a key
   G = import(...)                    edges brought in
   G = R + J                          union of two graphs
+  G(x, y) if ...                     computed from graphs or corpora
 \end{lstlisting}
 
 What follows \texttt{by} is the source of the links. A reference is a fact
@@ -288,6 +289,28 @@ judgement. Two graphs on the same two corpora may be joined with
 source it came from, and both sources when it is in both. Selections of
 different shapes may be joined in the same way as the argument of
 \texttt{research}, and each member keeps the question that selected it.
+
+A graph made by an action is written with \texttt{links} and its source.
+A graph computed from other graphs or from corpora is written as a rule.
+\begin{lstlisting}
+  R(r, f) if  r is a claim or an obligation of f
+          or  r is a route serving f
+          or  r is a premise cited by r2, and R(r2, f)
+      # r and r2 in Ledger, f in F
+\end{lstlisting}
+The rule gives the name of the graph and a variable for each end, then
+\texttt{if} and the condition under which the two are joined. Conditions
+are in words. \texttt{and} joins those that must all hold, and each
+\texttt{or} opens another case. A rule may name its own graph, as the
+third case does. A comment says which corpus each variable ranges over. A
+rule with one variable defines a set, as in
+\texttt{stale(l) if R(r, f) and T(l, f)}. Nothing is stored under a rule:
+it is worked out again whenever what it reads has changed.
+
+The edges of one graph may be the vertices of another, as the links of
+\texttt{L} are in \texttt{T = links(L, F) by scan}. A corpus entry is
+needed only when a scan will read those edges as text, since the entry is
+where \texttt{read as} is stated.
 
 The edges are the candidates a scan assesses, so the size of a scan can be
 read from the description. Its cost also depends on batching and retries.
