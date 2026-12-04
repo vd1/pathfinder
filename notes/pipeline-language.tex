@@ -83,7 +83,7 @@ operating agent. Our notation captures this additional side-work and
 unifies all aspects of the deployment of a Pathfinder-based system.
 
 
-More specifically we set out four goals for the notation, given below in order of
+More specifically we set out six goals for the notation, given below in order of
 increasing ambition:
 \begin{enumerate}
 \item \textbf{Pleasing to read and communicate.} A language that suits
@@ -97,11 +97,20 @@ description, using sensible default options, and two runs of the same
 description do the same work.
 \item \textbf{Programmable by agents.} Agents write descriptions themselves,
 within budgets and gates they cannot remove.
+\item \textbf{Versioned.} A description carries a name and a number. A
+change of the machine is a new description that says which one it follows
+and why, so that the history of a deployment can be read as a sequence of
+short texts.
+\item \textbf{Open to evolution.} A description can be varied on purpose,
+the variants run and their outcomes compared, so that Pathfinder machines
+are improved by a structured evolution of their descriptions.
 \end{enumerate}
 
 This note serves the first two goals and prepares the third. The fourth
 should just happen if the notation and intentions are well enough
-documented.
+documented. The fifth is set out in
+Section~\ref{sec:levels}, where a versioned description is called a spec.
+The sixth is an outlook: no such experiment has been run yet.
 
 \section{The language}\label{sec:language}
 
@@ -1042,7 +1051,7 @@ judged against the cards shown in that call. Once a selection is shown, the
 judgement is against the selection, and the record must say which cards
 were shown.
 
-\section{Two levels: the reader's text and the runner's record}
+\section{Two levels: the reader's text and the runner's record}\label{sec:levels}
 
 Goals 1 and 3 pull apart. A reader wants fifteen lines. A runner needs
 versions, seeds, exact prompts and the outcome of every decision. We keep
