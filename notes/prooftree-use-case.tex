@@ -1,0 +1,168 @@
+% proofTree use case. Input by pipeline-language.tex; not a standalone file.
+% No campaign name, no goal wording, no content of the proof studied.
+
+\subsection{proofTree}\label{sec:prooftree}
+
+A machine for understanding one proof. The proof is fixed. Its goals are
+given: they are questions about its steps, and the question asked of a link
+is whether a published paper explains one of those steps. Links between
+goals and papers come from search and from nomination, and are not
+enumerated. Research on one link writes an account, and the reading of an
+account suggests further queries and papers. The machine may also keep a
+ledger of what its accounts have established, and scan a link again when
+the ledger changes under it.
+
+\begin{lstlisting}
+# proofTree                              (* only where a ledger is kept)
+corpora
+  B : goal  "one question about a step of the proof"
+    from        given
+    revised by  a person: defer, restore
+    read as     question + dossier + the proof in full
+  F : facet  "one obligation or question of the proof, at a passage"  # *
+    from        decompose(the proof), one call per goal
+  S : search query, under a goal
+    from        the dossier
+    grows by    the reading of each account, and a person
+  P : paper
+    from        the papers named in the dossier
+    grows by    search(S), and nominations by an agent or a person
+    read as     abstract; in research, full text
+  Ledger : claim | route | premise | obligation          # *
+    from        the call that cuts the facets, over the accounts so
+                far; then a review across goals
+    grows by    diff(each new account)
+    read as     the whole ledger, as text
+questions
+  Explain : (B, P)  "Can published paper p explain step b of the proof?"
+                    scan:     score + the facets it targets or needs  # *
+                    research: account + ACCEPT | PAUSE
+                              # PAUSE has three endings
+graph
+  H = links(B, P) by search(S)           # each hit of a query of b
+  N = links(B, P) by nomination          # a paper named for b
+  L = H + N                    # 164 of 882 in one campaign, October 2026
+  R = links(Ledger, F) by diff                           # *
+      # a claim or an obligation: its facet; a route: its facets;
+      # a premise: the facets of the claims and routes that cite it
+  T = links(L, F) by scan                                # *
+      # the facets a link targets or needs; only a link scored
+      # against the ledger has any
+pipeline
+  repeat cycle:
+    H += search(S); N += papers nominated  # P grows with both
+    scan(new links of L, Explain)
+    scan again stale links, within a cap                 # *
+    keep top k                             -> Sel
+    research(Sel)                          -> Accounts
+    S += queries(Accounts)                 # and a few nominations
+    Ledger += diff(Accounts)                             # *
+    on change of a Ledger record r:                      # *
+      the links of T at a facet of R at r are stale
+  report(Accounts)
+policy
+  keep    k is 1 or 2, among the links of active goals; none is kept
+          only when the cap stops a needed rescan or the paper is
+          withdrawn; a person may choose a link
+  scan    one call per link; the order is feasibility x gain
+  ledger  the scan is shown the whole ledger and judges the gain
+          against what it holds                          # *
+  diff    reviewed by an agent when it upgrades a status or
+          contradicts a record                           # *
+  stale   at most 10 links scanned again per cycle: stale links that
+          could reach the top, one link for exploration, the top
+          until its score is fresh, then the two oldest scores  # *
+  budget  tokens per campaign, or calls and cycles
+\end{lstlisting}
+
+Three objects stand between the proof and the papers.
+\begin{description}[leftmargin=2.2cm,style=nextline]
+\item[goal]
+A question about a step of the proof. The goals are given. A person may set
+a goal aside for a time and restore it. While a goal is set aside its
+queries are not searched and its links are not selected, though they are
+still scanned.
+\item[facet]
+A located part of the proof: one obligation or one question of the proof,
+at a passage quoted from it. One call per goal cuts the facets of that
+goal, a few to each, and draws the first records of the ledger from the
+accounts then written. A review across goals follows. The facets do not
+change afterwards. They are the only items of this deployment made by
+\texttt{decompose}.
+\item[ledger]
+What the accounts have established, in records of four types. A claim is an
+answer to a facet. An obligation is something a facet still requires. A
+route is a way of explaining: a principle, its premises and what it
+contributes. A premise is an assumption on which claims and routes rest.
+After each account a diff adds records. An agent reviews the diff only when
+it upgrades a status or contradicts a record.
+\end{description}
+
+The ledger is a graph and not a list under each facet. A claim and an
+obligation each belong to one facet. A route names the facets it serves. A
+premise belongs to no facet: claims and routes cite it, and one premise may
+be cited under several facets and under several goals.
+The graph \texttt{R} records which facets a record reaches. For a premise
+these are the facets of whatever cites it.
+
+A scan of a link returns, with its score, two lists of facets: those the
+link would contribute to and those it depends on. The graph \texttt{T}
+holds both. The chain from a change to a new scan then has three steps.
+\begin{enumerate}
+\item A record of the ledger is added. A claim made through a route counts
+as a change of that route as well.
+\item Each facet that the record reaches in \texttt{R} counts as changed.
+The chain stops there: it does not pass from one route to a related route.
+\item Each link that \texttt{T} joins to a changed facet is stale, whatever
+its goal, if the change came after its score. Only a link already scored
+against the ledger has facets in \texttt{T}. The others cannot go stale in
+this way.
+\end{enumerate}
+A stale link is not scanned again at once. It becomes eligible, and each
+cycle selection scans again a bounded number of links, in four steps. A
+stale link goes first only if its score, raised by half, would reach the
+best score. One further link is taken for exploration, in turn from the
+stale links, from those never scored against the ledger, and from the rest.
+While it picks, selection scans the top of the ranking again until the
+score at the top is fresh. What is left of the cap goes to stale links
+close to the pick, then to the two oldest scores, then to other stale
+links. Some stale links therefore wait. The order of selection stays the
+product of feasibility and gain. No goal and no route is promoted or
+demoted.
+
+The cycle has a fixed order: search, the scan of new links, selection with
+its rescans, research, then the reading of the account. Selection waits
+until the diff of the last account has been applied. It keeps nothing only
+when the cap stops a rescan it needs, or when the paper it picked has been
+withdrawn. A person acts on the loop in four ways: by choosing a link and
+writing its brief, by nominating a paper, by setting a goal aside, and by
+giving a further goal.
+
+The score of a link depends on more than its two ends. The scan is shown the
+whole ledger, and judges the gain of a link against the routes the ledger
+already holds. The question is typed on a goal and a paper, and the
+\texttt{ledger} line of the policy block states the rest.
+
+Two remarks on the extent of the block.
+\begin{enumerate}
+\item \textbf{The ledger is an optional part.} A star marks what exists
+only where a ledger is kept: the facets, the ledger, the graphs \texttt{R}
+and \texttt{T} and the scanning again of stale links. Without them the
+score of a link depends on the goal and the paper alone, and no change
+makes it stale.
+\item \textbf{The ledger only grows.} The block describes a ledger to which
+records are added. If a record were revised in place, the corpus would gain
+a line \texttt{revised by}. If a facet were split or merged, its successors
+would inherit its links in \texttt{T}, which adds a step to the chain.
+\end{enumerate}
+
+Compared with the other engine deployments, this one differs in two ways.
+\begin{enumerate}
+\item \textbf{Research grows only the papers.} They grow through the
+queries that the reading of each account adds. The goals are given to the
+pipeline before it starts, and the initialisation is not shown.
+\item \textbf{A score can go stale with no change to its ends.} Elsewhere a
+score is redone when a vertex or an edge changes. Here neither the goal nor
+the paper changes: what changes is the ledger, and the facets carry the
+change to the links.
+\end{enumerate}

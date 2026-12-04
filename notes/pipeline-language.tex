@@ -156,7 +156,9 @@ and the policy block holds the full prompt. A corpus made by
 \begin{description}[leftmargin=2.2cm,style=nextline]
 \item[from]
 The origin: a given list, a search that the pipeline specifies, or the
-output of an earlier step, such as selected edges or notes.
+output of an earlier step, such as selected edges or notes. The single word
+\texttt{given} says that the corpus is handed to the deployment when it
+starts.
 \item[fed by]
 External growth. Items arrive while the deployment runs, as with a daily
 feed. The deployment can filter them and does not produce them.
@@ -393,7 +395,8 @@ Control & filtered & capped by a budget \\
 \end{center}
 The feedback loops of a deployment are exactly its \texttt{grows by} lines.
 The queue of statarb has both: a daily feed, and the leads that its own
-research suggests. In proofTree both sides grow, and both internally.
+research suggests. In proofTree the papers grow internally. The goals are
+given to the pipeline before it starts: the initialisation is not shown.
 
 \subsection{Verbs}
 
@@ -413,8 +416,7 @@ an independent verifier \\
 question \\
 \texttt{paper} & write-up of a note \\
 \texttt{decompose(text)} & one text to items and the links between them;
-an item that is a part of the text carries its location there, and a
-question drawn from the text need not \\
+each item carries its location in the text it came from \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
 \texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\
@@ -582,31 +584,9 @@ pipeline
 \end{lstlisting}
 
 \paragraph{proofTree.}
-A machine for understanding one proof. The proof is fixed and divided into
-goals, and the question is whether a published paper explains a given step.
-Links between goals and papers are nominated and not enumerated. Research on
-one link suggests further papers, goals and links.
-
-\begin{lstlisting}
-# proofTree
-corpora
-  B : goal  "one question about a step of the proof"
-    from      decompose(the proof)     # located in it during research
-    grows by  goals discovered in research
-  P : paper
-    from      candidate papers (36 in one campaign, 147 in another)
-    grows by  search(reading of the notes)
-questions
-  Explain : (B, P)  "Can published paper p explain step b of the proof?"
-graph
-  L = links(B, P) by nomination                          # 164 of 882
-pipeline
-  repeat:
-    scan(L, Explain); keep
-    research(goal, paper) -> account + verdict
-    L += links nominated in the notes
-  synthesis(accounts)
-\end{lstlisting}
+A machine for understanding one proof, by asking whether a published paper
+explains a step of it. It has a subsection of its own
+(Section~\ref{sec:prooftree}).
 
 \paragraph{nobel.}
 A search for new quantum algorithms. Papers of the Quantum Algorithm Zoo are
@@ -738,6 +718,8 @@ pipeline
   report
 \end{lstlisting}
 
+\input{prooftree-use-case}
+
 \input{paper-review-use-case}
 
 \subsection{Intake layers}
@@ -818,15 +800,18 @@ deployment ranks, because research is scarce. An intake layer ranks nothing
 and treats all it keeps. What it admits is a corpus, ready for an engine
 deployment to scan.
 \item \textbf{The size of a scan is readable.} It is the number of edges:
-924 for the first qaf scan, 8,385 for nobel, 164 for proofTree where the
-grid would be 882.
+924 for the first qaf scan, 8,385 for nobel. proofTree is the exception. One
+of its campaigns has scanned 164 links, of a grid of 882. Links already
+scored are also scanned again, and the description does not give their
+number.
 \item \textbf{Every deployment is one kind of object.} A complete bipartite
 graph in qaf and julien-2, a complete graph on one set in nobel and
-qap-atlas, a sparse graph of nominated links in proofTree. statarb is the
+qap-atlas, a sparse graph of search hits and nominated links in proofTree. statarb is the
 limit case: a growing set of papers, each judged against the whole of a
 growing set of cards.
 \item \textbf{Feedback is growth of the graph.} Reinjection in the 10x10
-pilot, leads in statarb and new goals in proofTree add vertices. Nominated
+pilot, leads in statarb and papers found by new queries in proofTree add
+vertices. Nominated
 links add edges. Precedents in qap-atlas remove edges. Nesting in qaf turns
 edges into vertices. The table needed two
 columns and a paragraph to say so.
