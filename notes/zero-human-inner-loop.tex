@@ -37,27 +37,29 @@ Hereafter the ``inner loop''.
 \begin{tikzpicture}[
   stage/.style={draw, rounded corners, align=center, minimum width=3.8cm,
     minimum height=1cm, font=\small},
+  verbs/.style={font=\footnotesize\ttfamily, text=black!65},
   >={Stealth}, thick
 ]
-  \node[stage] (solving) at (150:2.8cm) {1. Problem solving};
-  \node[stage] (publication) at (30:2.8cm) {2. Publication and\\collective understanding};
-  \node[stage, dotted] (ideas) at (270:2.8cm) {3. New idea formation};
-  % Centers are 120 degrees apart; all arrows follow their circumcircle.
-  % Trim each circular arc at its intersection with the box border.
-  \draw[->] let \p1=(solving.north), \p2=(publication.north) in
-    ({180-asin(\y1/2.8cm)}:2.8cm)
-    arc[start angle={180-asin(\y1/2.8cm)},
-        end angle={asin(\y2/2.8cm)}, radius=2.8cm];
-  \draw[->] let \p1=(publication.south), \p2=(ideas.north) in
-    ({asin(\y1/2.8cm)}:2.8cm)
-    arc[start angle={asin(\y1/2.8cm)},
-        end angle={asin(\y2/2.8cm)}, radius=2.8cm];
-  \draw[->] let \p1=(ideas.north), \p2=(solving.south) in
-    ({180-asin(\y1/2.8cm)}:2.8cm)
-    arc[start angle={180-asin(\y1/2.8cm)},
-        end angle={180-asin(\y2/2.8cm)}, radius=2.8cm];
+  \node[stage, label={[verbs]above:research}]
+    (solving) at (-3cm,1.4cm) {1. Problem solving};
+  \node[stage, label={[verbs]above:paper, report}]
+    (publication) at (3cm,1.4cm) {2. Publication and\\collective understanding};
+  \node[stage, dotted, label={[verbs]below:scan, nominate, grows by}]
+    (ideas) at (3cm,-1.4cm) {3. New idea formation};
+  \node[stage, label={[verbs]below:budget, keep}]
+    (funding) at (-3cm,-1.4cm) {4. Funding\\tokens: models and electricity};
+  % Four stages on a rectangle, arrows clockwise and slightly bowed outwards.
+  \draw[->] (solving) to[bend left=18] (publication);
+  \draw[->] (publication) to[bend left=18] (ideas);
+  \draw[->] (ideas) to[bend left=18] (funding);
+  \draw[->] (funding) to[bend left=18] (solving);
 \end{tikzpicture}
 \end{center}
+
+Step 4 fuels the cycle. With no human in the inner loop, funding comes down
+to tokens, that is, models and electricity. Beside each step, in grey, are
+the words of the Pathfinder description language that serve it. Most of
+them sit on step 3.
 
 
 
