@@ -142,10 +142,11 @@ A declaration gives a name and the type of an item, then one fact per line.
 \begin{lstlisting}
 corpora
   NAME : item type  "what one item is"
-    from      where the items come from
-    fed by    what the outside world adds while it runs
-    grows by  what its own outputs add
-    read as   the text that stands for an item in a scan
+    from        where the items come from
+    fed by      what the outside world adds while it runs
+    grows by    what its own outputs add
+    revised by  who or what changes an item in place
+    read as     the text that stands for an item in a scan
     private
 \end{lstlisting}
 
@@ -166,16 +167,23 @@ feed. The deployment can filter them and does not produce them.
 Internal growth. Items are made by the deployment itself, such as the leads
 or the cards drawn out of its notes. What follows must be an output of the
 deployment. A corpus is frozen unless one of these two lines is present.
+\item[revised by]
+Change in place. An item is altered and keeps its identity, as when authors
+rewrite a claim. The policy block then says how items are numbered and what
+counts as a new version.
 \item[read as]
 A scan does not read an item whole. It is handed a text for each end of an
 edge: the abstract of a paper, its full text, a summary of a card. This line
-says which. A paper is read as its abstract unless stated.
+says which. A paper is read as its abstract unless stated. The line
+concerns scans: research reads what it needs of an item.
 \item[private]
 A corpus is public unless stated.
 \end{description}
 
 We do not declare sizes. The size of a collected or derived corpus is known
-only after a filter.
+only after a filter. The type of an item that the deployment makes says
+what it is made from: \texttt{edge(U, A)} is a selected edge, and
+\texttt{note(edge(B, P))} is a note on such an edge.
 
 Three rules follow from the declarations.
 \begin{enumerate}
@@ -304,7 +312,9 @@ are in words. \texttt{and} joins those that must all hold, and each
 \texttt{or} opens another case. A rule may name its own graph, as the
 third case does. A comment says which corpus each variable ranges over. A
 rule with one variable defines a set, as in
-\texttt{stale(l) if R(r, f) and T(l, f)}. Nothing is stored under a rule:
+\texttt{stale(l) if R(r, f) and T(l, f)}. A variable that does not appear
+on the left of \texttt{if}, as \texttt{f} here, reads ``for some''.
+Nothing is stored under a rule:
 it is worked out again whenever what it reads has changed.
 
 The edges of one graph may be the vertices of another, as the links of
@@ -374,6 +384,7 @@ what it filters, it names its operand: \texttt{keep top k of L}. The
 letters \texttt{t} and \texttt{k} stand for values that the policy block
 sets.
 A filter may name its result where it is made: \texttt{keep above t -> Sel}.
+Any other step may do the same, as in \texttt{research(Sel) -> Notes}.
 The arrow has this one meaning, naming a result. Steps in sequence are
 separated by a semicolon, and a count is a fact about one run, so it goes
 in a comment. A result is named for what it holds. The names then read down
@@ -407,7 +418,10 @@ next. In the nested qaf campaign, an edge between a use case and a primitive
 becomes a vertex, and is joined to finance papers.
 
 \paragraph{Growth.} Feedback changes the graph between iterations. Leads add
-vertices. Nominations add edges. Precedents remove edges. When a corpus
+vertices. Nominations add edges. Precedents remove edges. A graph written
+with \texttt{by} and a source grows when that source is run again, which
+the pipeline writes \texttt{H += search(S)}. An item found at the far end
+of a new link joins its corpus. When a corpus
 grows, the weights already computed may go stale: statarb refreshes a
 bounded batch of them after each new card.
 
@@ -451,6 +465,8 @@ question \\
 \texttt{decompose(text)} & one text to items and the links between them;
 each item carries its location in the text it came from \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
+\texttt{report(...)} & what leaves the deployment, written for its
+readers \\
 \texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\
 \texttt{on} \emph{event}\texttt{:} & what is done again when something
@@ -473,7 +489,10 @@ scan. When no scan precedes, the question is written.
 the same name in the policy block, saying who does the work and how.
 \end{enumerate}
 Doing a step again needs no new verb: after a change, \texttt{scan} and
-\texttt{research} are applied to what the change touches. An \texttt{on}
+\texttt{research} are applied to what the change touches, and the block
+writes \texttt{scan again} or \texttt{research again}. The first argument
+of a verb may be part of a graph, said in words: \texttt{unscored links of
+L}, \texttt{stale links}, \texttt{the edges at x}. An \texttt{on}
 line names the change and what it touches. The edges at an item \texttt{x}
 are those of every graph that has \texttt{x} as an end. Each is scanned
 again under the question of its line in the pipeline, and with the filter
@@ -485,6 +504,13 @@ makes.
 
 The engine already runs the group \texttt{scan; keep; research; paper} inside
 one campaign. The other verbs act between campaigns.
+
+\paragraph{An optional part.} A spec may describe a machine with a part
+that some of its campaigns lack. A star in a comment marks that part, and
+the first line of the block says what the star stands for. At the end of a
+line the star covers that line. On the first line of an entry it covers the
+whole entry. proofTree marks its ledger in this way
+(Section~\ref{sec:prooftree}).
 
 \section{The deployments}
 
@@ -688,24 +714,40 @@ pipeline
 A proposed pilot on quantum applications in finance. One finance paper is
 decomposed into its calculations, and each calculation is put against the
 Atlas cards, to ask where a quantum primitive would be of real use. An
-external tool has triaged the pairs. The engine has not run.
+external tool has rated each calculation against the cards taken together.
+The engine has not run.
 
 \begin{lstlisting}
-# qaf, first pilot (not run)
+# qaf, first pilot (proposed; the engine has not run)
 corpora
-  Q : calculation
-    from  decompose(one finance paper), 11 calculations
+  Q : calculation  "one calculation of the paper, stated as a task"
+    from     decompose(one finance paper)
+    read as  input + required output + classical baseline
+    private
   A : primitive
-    from  the 42 Atlas cards
+    from     the 42 Atlas cards
 questions
+  Rated  : (Q, set of A)
+                   "Which cards could this calculation use, and is a
+                    quantum route indicated?"
+                   scan:     a rating
   Useful : (Q, A)  "Would primitive a make quantum useful for
                     calculation q?"
+                   interest: the output is one number or a few; the
+                             comparator is the best classical method
 graph
-  G = Q x A                                              # 462
+  G = Q x A                              # 11 x 42 = 462
 pipeline
-  nominate(G, Useful) by an external tool
-  scan(G, Useful)                                        # not run
-  A += gaps where the cards are silent                   # planned
+  scan(G, Rated)                         # done, by an external tool
+  scan(G, Useful)                        # planned
+  keep by hand; research                 # planned
+  report(gaps where the cards are silent)        # to the Atlas editor
+policy
+  decompose  by an external tool, outside the engine
+  scan       Rated was made by the same tool, one judgement per
+             calculation
+  keep       the rule is not yet agreed
+  budget     tokens, agreed before launch
 \end{lstlisting}
 
 \paragraph{qaf, nested campaign.}

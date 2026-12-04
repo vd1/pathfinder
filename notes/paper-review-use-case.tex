@@ -15,15 +15,18 @@ changes, the machine looks again at what the change touches.
 # paper review: review and polish of a manuscript, across revisions
 corpora
   C : claim  "one assertion the paper makes, restated to stand alone"
-    from         decompose(manuscript, main text)
-    read as      statement + section + the assumptions it invokes
-    revised by   the authors, given Chosen        # new syntax
+    from         decompose(the main text of the manuscript)
+    read as      the claim as restated + its location + the
+                 assumptions it invokes; not the passage itself
+    revised by   the authors, given Chosen
     revised by   edits(Issues: notation, wording), accepted by hand
     private
   S : support  "one derivation, theorem, table or figure"
-    from         decompose(manuscript, appendices + figures + tables)
-    read as      derivation step, or caption + what the figure shows
-    revised by   the authors, given Chosen        # new syntax
+    from         decompose(its appendices, figures and tables)
+    read as      the support as restated (a derivation step, or a
+                 caption and what the figure shows) + its location;
+                 not the passage itself
+    revised by   the authors, given Chosen
     revised by   edits(Issues: notation, wording), accepted by hand
     private
   L : paper
@@ -69,7 +72,7 @@ pipeline
     report(Issues, by section)         # lists cited papers with no abstract
     keep by hand                                   -> Chosen
                                        # the authors choose what to act on
-  on revision of an item x:            # new syntax; starts a cycle
+  on revision of an item x:            # starts a cycle
     scan again the edges at x
     research again the Issues at x
   on new text:                         # starts a cycle
@@ -117,8 +120,13 @@ opportunity. Here it marks a flaw, and the output is a better manuscript,
 not new notes. The budget line gives the deployment an end: it stops when a
 cycle raises no new issue.
 \end{enumerate}
-Three further points come out of running it.
+Four further points come out of running it.
 \begin{enumerate}
+\item \textbf{A scan reads the restatement.} A claim or a support is shown
+to a scan as the decomposer restated it, with its location in the
+manuscript. The passage at that location is not shown. A scan therefore
+judges the restatement, and a fault in the restatement can pass for a
+fault of the manuscript.
 \item \textbf{One question is about a set.} \texttt{Holds} is asked of a
 claim and all its supports together, so \texttt{Weak} is a selection of
 claims, not of edges. Asked of one support at a time, the question faults
