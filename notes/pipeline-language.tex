@@ -413,7 +413,8 @@ an independent verifier \\
 question \\
 \texttt{paper} & write-up of a note \\
 \texttt{decompose(text)} & one text to items and the links between them;
-each item carries its location in the text it came from \\
+an item that is a part of the text carries its location there, and a
+question drawn from the text need not \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
 \texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\
@@ -589,8 +590,8 @@ one link suggests further papers, goals and links.
 \begin{lstlisting}
 # proofTree
 corpora
-  B : goal
-    from      the goals of one fixed proof
+  B : goal  "one question about a step of the proof"
+    from      decompose(the proof)     # located in it during research
     grows by  goals discovered in research
   P : paper
     from      candidate papers (36 in one campaign, 147 in another)
