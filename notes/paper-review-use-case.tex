@@ -17,13 +17,13 @@ corpora
   C : claim  "one assertion the paper makes, restated to stand alone"
     from         decompose(manuscript, main text)
     read as      statement + section + the assumptions it invokes
-    revised by   the authors, given Issues        # new syntax
+    revised by   the authors, given Chosen        # new syntax
     revised by   edits(Issues: notation, wording), accepted by hand
     private
   S : support  "one derivation, theorem, table or figure"
     from         decompose(manuscript, appendices + figures + tables)
     read as      derivation step, or caption + what the figure shows
-    revised by   the authors, given Issues        # new syntax
+    revised by   the authors, given Chosen        # new syntax
     revised by   edits(Issues: notation, wording), accepted by hand
     private
   L : paper
@@ -43,14 +43,14 @@ questions
   Agrees : (C, C)  "Do these two statements agree in notation, numbers
                     and assumptions?"
                    interest: a contradiction a linear read would miss
+                   scan:     score (as Holds)
   Cites  : (C | S, L)
                    "Does paper l say what this passage attributes to it?"
                    interest: a misattribution, or a citation that does
                              not support its sentence
-                   scan:     score, or cannot tell
+                   scan:     score (as Holds), or cannot tell
   Clear  : (C)     "Can a reader outside the subfield follow this?"
                    scan:     clear | hard
-  # the scores of Agrees and Cites are on the axes of Holds
 graph
   R  = links(C, S) by reference        # the manuscript's own pointers
   J  = links(C, S) by the decomposer   # its judgement
@@ -59,23 +59,25 @@ graph
   G4 = links(S, L) by citation         # citations in appendices and tables
 pipeline
   repeat cycle:
-    scan(R + J, Holds); keep above t               -> Weak
+    scan(R + J, Holds); keep above t               -> Weak   # claims
     nominate(G2, Agrees)                           -> Near
     scan(Near, Agrees); keep top k per C           -> Clash
     scan(G3, Cites);  keep above t, or cannot tell -> MisC
     scan(G4, Cites);  keep above t, or cannot tell -> MisS
     scan(C, Clear);   keep hard                    -> Hard
     research(Weak + Clash + MisC + MisS + Hard)    -> Issues
-    keep by hand                       # the authors choose what to act on
     report(Issues, by section)         # lists cited papers with no abstract
-    on revision of an item x:          # new syntax
-      scan again the edges at x
-      research again the Issues at x
-    on new text:
-      C, S += decompose(new text)      # then scanned as any item
+    keep by hand                                   -> Chosen
+                                       # the authors choose what to act on
+  on revision of an item x:            # new syntax; starts a cycle
+    scan again the edges at x
+    research again the Issues at x
+  on new text:                         # starts a cycle
+    C, S += decompose(new text)        # then scanned as any item
 policy
   decompose  one agent, one pass, prompt by name and revision; every
-             item carries its location in the source
+             item carries its location in the source; new text is cut
+             the same way
   identity   every item carries a permanent number, never reused;
              split or merge retires the number and records supersedes;
              a change of the source is bound by diff to the item whose
@@ -83,10 +85,12 @@ policy
   version    supplied by the deployment; a typo fix is not a new version
   scan mode  one call per candidate; nominate by row, an edge kept
              if either end keeps it
+  keep       t and k are set for each question before the first cycle
   research   web search on
   outputs    private, local to the review's own folder
-  budget     one cycle per revision; stop when a cycle raises no new
-             issue above t
+  budget     the first cycle covers everything; a revision starts
+             one cycle, on what the event lines name; stop when a
+             cycle raises no new issue
 \end{lstlisting}
 
 This deployment differs from the others in three ways.
@@ -99,7 +103,9 @@ are two such lines. On matters of substance the authors rewrite, informed by
 the issues. On notation and wording the machine drafts the edit and a person
 accepts it. In both the loop passes through a person.
 \item \textbf{An event drives the work.} \texttt{on revision} is neither a
-clock, as \texttt{every day} is, nor a plain loop. A revised item is by
+clock, as \texttt{every day} is, nor a plain loop. It stands beside the
+cycle and starts one: the first cycle covers the whole manuscript, and each
+later one covers what a revision touches. A revised item is by
 construction the successor of the one it replaces and keeps its number, so
 the manuscript is not decomposed a second time. The edges at a revised item
 are scanned again, and research returns to each issue there to ask whether

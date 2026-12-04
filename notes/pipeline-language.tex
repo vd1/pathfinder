@@ -238,7 +238,11 @@ line per verb, named by the verb.
           rate:     score 1 to 10
 \end{lstlisting}
 A return is made of a score, labels, items and a note, in any combination.
-A score is the product of two axes, named in the parenthesis. A reader shown
+The bar \texttt{|} reads ``or'' wherever it appears: one label among
+several, an item of one type or another, a side drawn from one corpus or
+another. A score is the product of two axes, named in the parenthesis. The
+parenthesis may instead read \texttt{as Holds}, for the axes of another
+question. A reader shown
 a score needs to know what was multiplied, so the line belongs to the
 question. When a line is absent the default holds.
 \begin{center}
@@ -280,8 +284,10 @@ graph
 What follows \texttt{by} is the source of the links. A reference is a fact
 of the text, and any reader finds the same ones. A nomination is a
 judgement. Two graphs on the same two corpora may be joined with
-\texttt{+}. A link is in \texttt{R + J} if it is in either, and it keeps
-the source it came from.
+\texttt{+}. A link is in \texttt{R + J} if it is in either. It keeps the
+source it came from, and both sources when it is in both. Selections of
+different shapes may be joined in the same way as the argument of
+\texttt{research}, and each member keeps the question that selected it.
 
 The edges are the candidates a scan assesses, so the size of a scan can be
 read from the description. Its cost also depends on batching and retries.
@@ -340,13 +346,17 @@ papers that bear on its use case.}
   keep by hand         a person chooses, and the choice is recorded
   keep l              every edge or vertex whose answer carries the label l
 \end{lstlisting}
+A filter applies to the result of the step before it. When that is not
+what it filters, it names its operand: \texttt{keep top k of L}. The
+letters \texttt{t} and \texttt{k} stand for values that the policy block
+sets.
 A filter may name its result where it is made: \texttt{keep above t -> Sel}.
 The arrow has this one meaning, naming a result. Steps in sequence are
 separated by a semicolon, and a count is a fact about one run, so it goes
 in a comment. A result is named for what it holds. The names then read down
 the column as a summary of the pipeline: in the review of
-Section~\ref{sec:review} they are Weak, Near, Clash, MisC, MisS, Hard and
-Issues.
+Section~\ref{sec:review} they are Weak, Near, Clash, MisC, MisS, Hard,
+Issues and Chosen.
 A scan and its filter are thus stated once, in the pipeline. A selection gets
 an entry in the corpora block only when a later graph is built on it. The
 entry has no \texttt{from} line. It gives the \texttt{read as} line, which
@@ -420,6 +430,8 @@ each item carries its location in the text it came from \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
 \texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\
+\texttt{on} \emph{event}\texttt{:} & what is done again when something
+changes; the line stands beside the loops and is not one of their steps \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -438,7 +450,15 @@ scan. When no scan precedes, the question is written.
 the same name in the policy block, saying who does the work and how.
 \end{enumerate}
 Doing a step again needs no new verb: after a change, \texttt{scan} and
-\texttt{research} are applied to what the change touches.
+\texttt{research} are applied to what the change touches. An \texttt{on}
+line names the change and what it touches. The edges at an item \texttt{x}
+are those of every graph that has \texttt{x} as an end. Each is scanned
+again under the question of its line in the pipeline, and with the filter
+of that line. A \texttt{nominate} on that line is redone for \texttt{x}.
+Under a question with a set side, what is redone is the judgement on the
+vertex whose set holds \texttt{x}. A block may also call a score stale. It
+is then due for a new scan, and the policy says how many such scans a cycle
+makes.
 
 The engine already runs the group \texttt{scan; keep; research; paper} inside
 one campaign. The other verbs act between campaigns.
