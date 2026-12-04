@@ -75,11 +75,11 @@ pipeline
       C, S += decompose(new text)      # then scanned as any item
 policy
   decompose  one agent, one pass, prompt by name and revision; every
-             item carries its span
+             item carries its location in the source
   identity   every item carries a permanent number, never reused;
              split or merge retires the number and records supersedes;
              a change of the source is bound by diff to the item whose
-             span it touches, and text outside every span is new
+             location it touches; text outside every location is new
   version    supplied by the deployment; a typo fix is not a new version
   scan mode  one call per candidate; nominate by row, an edge kept
              if either end keeps it
