@@ -141,7 +141,7 @@ A declaration gives a name and the type of an item, then one fact per line.
 
 \begin{lstlisting}
 corpora
-  NAME : item type
+  NAME : item type  "what one item is"
     from      where the items come from
     fed by    what the outside world adds while it runs
     grows by  what its own outputs add
@@ -149,7 +149,10 @@ corpora
     private
 \end{lstlisting}
 
-Only the first two lines are required.
+Only the first two lines are required. The quoted line after the type is
+optional. It says what one item is, as a question carries its statement,
+and the policy block holds the full prompt. A corpus made by
+\texttt{decompose} needs it, since it is the rule by which the text is cut.
 \begin{description}[leftmargin=2.2cm,style=nextline]
 \item[from]
 The origin: a given list, a search that the pipeline specifies, or the
@@ -266,9 +269,17 @@ graph
   G = U x A                          complete bipartite: the grid
   G = pairs(Z)                       complete, on one set of vertices
   G = links(B, P) by nomination      sparse: the links someone proposed
+  G = links(C, S) by reference       sparse: the pointers a text contains
   G = join(N, Z) on key              an edge where two items share a key
   G = import(...)                    edges brought in
+  G = R + J                          union of two graphs
 \end{lstlisting}
+
+What follows \texttt{by} is the source of the links. A reference is a fact
+of the text, and any reader finds the same ones. A nomination is a
+judgement. Two graphs on the same two corpora may be joined with
+\texttt{+}. A link is in \texttt{R + J} if it is in either, and it keeps
+the source it came from.
 
 The edges are the candidates a scan assesses, so the size of a scan can be
 read from the description. Its cost also depends on batching and retries.
@@ -401,7 +412,8 @@ an independent verifier \\
 \texttt{rate(Notes, Question)} & a rating of each note under a stated
 question \\
 \texttt{paper} & write-up of a note \\
-\texttt{decompose(text)} & one text to items and the links between them \\
+\texttt{decompose(text)} & one text to items and the links between them;
+each item carries the span of the text it came from \\
 \texttt{table(...)} & reading and tabulating, without the engine \\
 \texttt{X += f(notes)} & growth: outputs added to a corpus or to the graph \\
 \texttt{every}, \texttt{repeat} & loops \\

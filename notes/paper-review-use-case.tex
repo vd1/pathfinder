@@ -14,13 +14,13 @@ changes, the machine looks again at what the change touches.
 \begin{lstlisting}
 # paper review: review and polish of a manuscript, across revisions
 corpora
-  C : claim
+  C : claim  "one assertion the paper makes, restated to stand alone"
     from         decompose(manuscript, main text)
     read as      statement + section + the assumptions it invokes
     revised by   the authors, given Issues        # new syntax
     revised by   edits(Issues: notation, wording), accepted by hand
     private
-  S : support
+  S : support  "one derivation, theorem, table or figure"
     from         decompose(manuscript, appendices + figures + tables)
     read as      derivation step, or caption + what the figure shows
     revised by   the authors, given Issues        # new syntax
@@ -52,13 +52,14 @@ questions
                    scan:     clear | hard
   # the scores of Agrees and Cites are on the axes of Holds
 graph
-  G1 = links(C, S) by decompose        # the manuscript's own cross-references
+  R  = links(C, S) by reference        # the manuscript's own pointers
+  J  = links(C, S) by the decomposer   # its judgement
   G2 = pairs(C)
   G3 = links(C, L) by citation         # sparse: one edge per citation
   G4 = links(S, L) by citation         # citations in appendices and tables
 pipeline
   repeat cycle:
-    scan(G1, Holds);  keep above t                 -> Weak
+    scan(R + J, Holds); keep above t               -> Weak
     nominate(G2, Agrees)                           -> Near
     scan(Near, Agrees); keep top k per C           -> Clash
     scan(G3, Cites);  keep above t, or cannot tell -> MisC
@@ -73,8 +74,12 @@ pipeline
     on new text:
       C, S += decompose(new text)      # then scanned as any item
 policy
+  decompose  one agent, one pass, prompt by name and revision; every
+             item carries its span
   identity   every item carries a permanent number, never reused;
-             split or merge retires the number and records supersedes
+             split or merge retires the number and records supersedes;
+             a change of the source is bound by diff to the item whose
+             span it touches, and text outside every span is new
   version    supplied by the deployment; a typo fix is not a new version
   scan mode  one call per candidate; nominate by row, an edge kept
              if either end keeps it
