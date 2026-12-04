@@ -927,10 +927,11 @@ them on two levels.
 \begin{description}[leftmargin=2.2cm,style=nextline]
 \item[The reader's text]
 What a person writes and shows: corpora, questions, graph, pipeline. It
-stays short. It contains no version, no seed and no file path.
+stays short. It contains no version of an item, no seed and no file path.
 \item[The runner's record]
-What execution adds: the version of every item, the revision of each prompt,
-each filter as it was made, the budget spent, the engine release. Nobody writes
+What execution adds: the spec it ran, a term defined below, the version of
+every item, the revision of each prompt, each filter as it was made, the
+budget spent, the engine release. Nobody writes
 it by hand. The runner produces it, and a rerun reads it.
 \end{description}
 
@@ -938,20 +939,40 @@ Between the two sits the \textbf{policy}, written once by whoever sets up the
 deployment: full prompts and rubrics, the research scheme, models, budgets,
 gates. A reader does not need it. A runner cannot start without it.
 
-Three consequences follow.
+Four consequences follow.
 \begin{enumerate}
 \item \textbf{Every requirement has a home.} A demand for precision either
 changes the reader's text, as the graph and the questions did, or goes to the
 runner's record, as versions do. What must be settled before a run, such as
 tie-breaking, is policy. The text stays short
 because the record takes the rest.
-\item \textbf{Runs can be compared.} Two records of one text show what
+\item \textbf{Runs can be compared.} Two records of one spec show what
 varied: the filter, the model, the version of a corpus. A repeat experiment is
-one text run twice.
+one spec run twice.
 \item \textbf{It matches the engine.} Inside one campaign,
 \texttt{campaign.json} is written by a person, and the receipts, the frozen
 shortlist and the frozen engine are the record. The language extends that
 split to the work between campaigns.
+\item \textbf{A change of the machine is a new spec.} We call spec the
+description of a deployment, reader's text and policy, once it carries a
+name and a number in the comment that opens it. A new spec says there which
+one it follows and why, in one line that also says what is redone. When the
+paper review stopped asking \texttt{Holds} of one support at a time, its
+spec became:
+\begin{lstlisting}
+# paper review 2, after 1: a support alone was faulted for not
+#   proving the whole claim; every score under Holds is redone
+questions
+  Holds : (C, set of S)                # in 1: (C, S)
+\end{lstlisting}
+The record names the spec it ran, by name and number and with a digest of
+the file. The history of a campaign is then the sequence of its specs, and
+not a passage inside one of them. Three cautions apply. A number says where
+a result came from, and not whether it still holds: here every score is
+void, whereas a change to a rule of selection voids none. Two machines that
+run side by side are variants and not versions, and each has its own name
+and its own numbers. And until a runner reads the file, a spec describes a
+campaign and does not govern it.
 \end{enumerate}
 
 \section{Towards an executable description}
@@ -991,6 +1012,16 @@ can grow without bound.
 The nested qaf campaign is the natural first test: it is small, nested and
 planned. statarb is the hard test, since its loop already runs every day
 through its own adapter.
+
+A machine written as a short spec can also be varied on purpose. One
+changes a question, a graph or a line of policy, runs the variants,
+compares what they produce, keeps the better and retires the other. What
+would make such an evolution structured is what the last consequence of
+the previous section asks for: named variants, a reason in one line, and
+records that name the spec they ran, so that outcomes can be compared
+across specs. An edit
+to code leaves nothing of the kind to compare. No such experiment has been
+run yet.
 
 \section{Open questions and further remarks}
 
