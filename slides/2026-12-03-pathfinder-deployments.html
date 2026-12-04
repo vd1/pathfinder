@@ -265,7 +265,7 @@
       <h1>Pathfinder,<br />deployed</h1>
       <p class="lede">What a deployment looks like, from what goes in to what comes back.</p>
       <p class="sub" style="margin-top:40px"><b style="color:var(--text);font-weight:600">31 May to 3 December 2026</b>: from the first Pathfinder idea in agQSL to today.<br />agQSL itself began on 8 March; the canonical engine dates from 11 September.</p>
-      <p class="sub" style="margin-top:14px">First given on 26 November. Revised on 3 December, with the description language for deployments.</p>
+      <p class="sub" style="margin-top:14px">First given on 26 November. Revised on 3 and 4 December, with the description language for deployments.</p>
     </div>
   </section></div>
 
@@ -326,7 +326,7 @@
   <!-- the description language -->
   <div class="slide"><section class="frame">
     <h2>The same deployment, written down</h2>
-    <p class="sub">A description language in four blocks. Each deployment fits in about fifteen lines.</p>
+    <p class="sub">A description language in five blocks: these four, and a policy block for what must be settled before a run.</p>
     <div class="lang">
       <dl>
         <dt>corpora</dt><dd>The vertices: the sets Q and P, and where their items come from. <i>Columns 1 and 2, and loops 7 and 8.</i></dd>
@@ -335,7 +335,7 @@
         <dt>pipeline</dt><dd>What is done, in order: scan, keep, research, paper. <i>Columns 4 and 5.</i></dd>
         <dt style="color:var(--hot)">fed by, grows by</dt><dd><b style="font-weight:600">fed by</b>: the world adds items (admission). <b style="font-weight:600">grows by</b>: the deployment’s own outputs add items. Its feedback loops are exactly its grows-by lines.</dd>
       </dl>
-      <div class="pf"><span class="c"># statarb drip</span>
+      <div class="pf" style="font-size:13.5px"><span class="c"># statarb drip</span>
 <span class="k">corpora</span>
   H : strategy card
     <span class="f">from</span>      the house: 10 cards and their documents
@@ -353,11 +353,42 @@
   G = Queue x H
 <span class="k">pipeline</span>
   <span class="v">every</span> day:
-    <span class="v">scan</span>(G, Trade)                 <span class="c"># one score per paper</span>
+    <span class="v">scan</span>(unscored papers of G, Trade)
     for paper in top(Queue, 5):
+      <span class="v">scan</span> again stale papers, within a cap
       Notes += <span class="v">research</span>(paper, H)
-      code; backtest; review; paper-trade</div>
+      code; backtest; review; paper-trade
+  <span class="v">on</span> a new card c of H:
+    stale(p) if p was scored before c</div>
     </div>
+  </section></div>
+
+  <!-- the cycle of science -->
+  <div class="slide"><section class="frame">
+    <h2>Where the language sits: the cycle of science</h2>
+    <p class="sub">Solve, disseminate, ideate, fund, and round again. Under each step, the words of the language that serve it.</p>
+    <div class="inv quad linked">
+      <div class="card"><h3>1. Solve</h3><p>With agents, by far the most studied step. Much remains unknown, but its practices can be read in the literature and borrowed.</p><p class="mono" style="color:var(--accent);margin-top:14px">research</p></div>
+      <div class="card"><h3>2. Disseminate</h3><p>Publication and collective understanding: what leaves the machine, written for its readers.</p><p class="mono" style="color:var(--accent);margin-top:14px">paper, report</p></div>
+      <div class="card" style="border-top-color:var(--hot)"><h3>3. Ideate</h3><p>The delicate step, with far less to borrow. <b style="font-weight:600">Pathfinder is a method for it</b>, and most of the language sits here.</p><p class="mono" style="color:var(--hot);margin-top:14px">scan, nominate, grows by</p></div>
+      <div class="card"><h3>4. Fund</h3><p>With no human in the loop, funding comes down to tokens: models and electricity.</p><p class="mono" style="color:var(--accent);margin-top:14px">budget, keep</p></div>
+    </div>
+    <p class="lede" style="max-width:74ch;margin-top:34px">For the whole cycle to speed up, every step must speed up. The description language is a means to accelerate ideation: it lets one state, compose, version and improve the machines that agents run to produce ideas.</p>
+  </section></div>
+
+  <!-- the goals of the language -->
+  <div class="slide"><section class="frame">
+    <h2>Six goals for the language</h2>
+    <p class="sub">In order of increasing ambition. The note serves the first two, prepares the third and sets out the fifth.</p>
+    <div class="themes" style="margin-top:26px">
+      <div><b>1. Pleasing to read and communicate</b><p>It suits those who set up and use Pathfinder instances, and can be shown to others.</p></div>
+      <div><b>2. Suggestive of composition</b><p>One instance takes the output of another, as in the nested qaf campaign.</p></div>
+      <div><b>3. Executable without ambiguity</b><p>A runner carries out a description, and two runs of it do the same work.</p></div>
+      <div><b>4. Programmable by agents</b><p>Agents write descriptions themselves, within budgets and gates they cannot remove.</p></div>
+      <div><b>5. Versioned</b><p>A description has a name and a number. A change of the machine is a new one that says which it follows and why.</p></div>
+      <div><b>6. Open to evolution</b><p>A description is varied on purpose and the variants compared. No such experiment has been run yet.</p></div>
+    </div>
+    <p class="lede" style="max-width:74ch;margin-top:30px;color:var(--text)">The largest ambition: that it becomes the lingua franca in which ideation machines are designed and communicated.</p>
   </section></div>
 
   <!-- 5 two families -->
