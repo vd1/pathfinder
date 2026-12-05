@@ -1,0 +1,131 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.7cm,top=1.4cm,bottom=1.4cm]{geometry}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\definecolor{pfblock}{HTML}{1F3A93}
+\definecolor{pffield}{HTML}{00796B}
+\definecolor{pfverb}{HTML}{B03A2E}
+\definecolor{pfquote}{HTML}{6A4C93}
+\definecolor{pfnote}{HTML}{777777}
+\lstdefinelanguage{pf}{
+  morekeywords={corpora,questions,graph,pipeline,policy},
+  morekeywords=[2]{from,interest,budget},
+  morekeywords=[3]{scan,keep,research,paper,repeat},
+  sensitive=true,
+  morecomment=[l]{\#},
+  moredelim=[s][\color{pfquote}]{"}{"},
+  literate={grows\ by}{{\textcolor{pffield}{grows by}}}8,
+}
+\lstset{language=pf,
+  basicstyle=\ttfamily\footnotesize\linespread{0.92}\selectfont,
+  keywordstyle=\color{pfblock}\bfseries,
+  keywordstyle=[2]\color{pffield},
+  keywordstyle=[3]\color{pfverb}\bfseries,
+  commentstyle=\color{pfnote},
+  frame=leftline, framerule=1.2pt, rulecolor=\color{pfblock},
+  xleftmargin=10pt, framesep=7pt, aboveskip=5pt, belowskip=5pt,
+  columns=fullflexible, keepspaces=true, showstringspaces=false}
+\titleformat{\section}{\normalfont\bfseries\color{pfblock}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\setlist{itemsep=1pt,topsep=2pt,leftmargin=1.3em}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+
+\begin{document}
+
+{\Large\bfseries Un langage pour décrire les machines à idées}\\[2pt]
+{\large Programme de recherche autour de Pathfinder et de son langage de
+description}\hfill{\small décembre 2026}
+
+\medskip\hrule\medskip
+
+\section{Constat}
+La science avance par cycles: résoudre, diffuser, former de nouvelles idées,
+financer. La résolution par des agents est de loin l'étape la plus étudiée.
+Il reste beaucoup d'inconnues, mais ses bonnes pratiques se lisent dans la
+littérature et s'empruntent. Pour que le cycle entier accélère, les autres
+étapes doivent accélérer aussi. La plus délicate est la formation des idées,
+pour laquelle il y a bien moins à emprunter. Sans humain dans la boucle, le
+cycle se finance en jetons, c'est-à-dire en modèles et en électricité.
+
+\section{Proposition}
+Pathfinder est une méthode, et un moteur, pour cette étape. On déclare des
+corpus d'unités de connaissance, on demande à des agents de chercher les
+rapprochements prometteurs entre elles, puis d'instruire les meilleurs
+jusqu'à un résultat vérifié. Nous proposons un langage de description de ces
+machines. Une description tient en une vingtaine de lignes et cinq blocs:
+les corpus, les questions, le graphe des candidats, la chaîne des opérations
+et les réglages. Une personne la lit, un agent l'exécute.
+
+\section{Exemple: méthodes quantiques et cas d'usage industriels}
+Le Quantum Software Lab (QSL) confronte ses méthodes aux charges de
+travail publiées par les constructeurs.
+
+\begin{lstlisting}
+# methodes x applications
+corpora
+  Q : article de methode
+    from      88 articles du QSL
+  P : article d'application
+    from      124 articles de constructeurs
+    grows by  les sources citees dans les notes
+questions
+  Apply : (Q, P)  "La methode q s'applique-t-elle a la charge p,
+                   comment, et avec quel effet ?"
+                  interest: pour q comme pour p
+graph
+  G = Q x P                                # 10 912 paires
+pipeline
+  repeat cycle:
+    scan(G, Apply); keep top k            # un score par paire
+    research -> note: DRAFT | PAUSE       # pairs et verificateur
+    paper(DRAFT)
+policy
+  budget   en jetons, par cycle
+\end{lstlisting}
+
+Ces lignes disent ce que des pages de configuration cachent: quels savoirs
+sont croisés, quelle question est posée à chaque paire, où la rareté
+s'exerce (\texttt{keep}), et par où la machine se nourrit de ses propres
+résultats (\texttt{grows by}). Les mêmes blocs décrivent une douzaine de
+déploiements existants, en algorithmique quantique, en finance et en
+mathématiques.
+
+\section{Objectifs du programme}
+\begin{enumerate}
+\item \textbf{Lisible.} Un langage agréable à lire et à montrer, qui donne
+envie de monter sa propre machine.
+\item \textbf{Compositionnel.} La sortie d'une machine devient un corpus
+d'une autre: du cas d'usage à la primitive, puis à l'algorithme publié.
+\item \textbf{Exécutable.} Un exécuteur lit la description, et deux
+exécutions font le même travail.
+\item \textbf{Programmable par des agents.} Les agents écrivent eux-mêmes
+des descriptions, sous des budgets et des garde-fous qu'ils ne peuvent
+lever.
+\item \textbf{Versionné.} Une description porte un nom et un numéro. Tout
+changement de la machine est une nouvelle description, qui dit laquelle
+elle suit et pourquoi.
+\item \textbf{Évolutif.} On fait varier une description à dessein, on
+compare les résultats des variantes, et l'on améliore ainsi les machines
+par une évolution structurée de leurs descriptions.
+\end{enumerate}
+
+\section{État et suite}
+Le langage existe sous forme de note, éprouvée sur les déploiements en
+cours. Les deux premiers objectifs sont servis, le troisième est préparé,
+le cinquième est posé. Restent à construire l'exécuteur, puis les premières
+expériences de variation, dont aucune n'a encore été menée. Questions
+ouvertes: comment évaluer une idée avant de l'instruire, comment comparer
+deux machines à budget égal, quelle part des réglages doit figurer dans le
+texte.
+
+\textbf{Ambition.} Que ce langage devienne la langue commune dans laquelle
+on conçoit et on communique les machines à idées.
+
+\end{document}
