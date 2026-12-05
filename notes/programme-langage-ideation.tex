@@ -1,5 +1,6 @@
-\documentclass[10pt,a4paper]{article}
-\usepackage[margin=1.7cm,top=1.4cm,bottom=1.4cm]{geometry}
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm,top=1.4cm,bottom=1.4cm]{geometry}
+\usepackage[T1]{fontenc}
 \usepackage[french]{babel}
 \usepackage{lmodern}
 \usepackage{enumitem}
@@ -27,7 +28,8 @@
   keywordstyle=[2]\color{pffield},
   keywordstyle=[3]\color{pfverb}\bfseries,
   commentstyle=\color{pfnote},
-  frame=leftline, framerule=1.2pt, rulecolor=\color{pfblock},
+  % frame=leftline, 
+  framerule=1.2pt, rulecolor=\color{pfblock},
   xleftmargin=10pt, framesep=7pt, aboveskip=5pt, belowskip=5pt,
   columns=fullflexible, keepspaces=true, showstringspaces=false}
 \titleformat{\section}{\normalfont\bfseries\color{pfblock}}{}{0pt}{}
@@ -39,93 +41,112 @@
 
 \begin{document}
 
-{\Large\bfseries Un langage pour décrire les machines idéatives}\\[2pt]
-{\large Programme de recherche autour de Pathfinder et de son langage de
-description}\hfill{\small décembre 2026}
+{\Large\bfseries Un langage pour décrire des processus agentiques idéatifs}\\[2pt]
+{\large Proposition de lot de travail pour le projet QMax porté par Harold
+Ollivier}\hfill{\small décembre 2026}
 
-\medskip\hrule\medskip
+\medskip\hrule\bigskip
 
-\section{Constat}
-La science avance par cycles: résoudre, diffuser, former de nouvelles idées,
-financer. La résolution par des agents est de loin l'étape la plus étudiée.
-Il reste beaucoup d'inconnues, mais ses bonnes pratiques se lisent dans la
-littérature et s'empruntent. Pour que le cycle entier accélère, les autres
-étapes doivent accélérer aussi. La plus délicate est la formation des idées,
-pour laquelle il y a bien moins à emprunter. Sans humain dans la boucle, le
-cycle se finance en jetons, c'est-à-dire en modèles et en électricité.
+Le progrès scientifique procède par étapes: résolution de problèmes,
+diffusion de solutions, formation de nouvelles idées et nouveaux problèmes
+(et financement de leur résolution). La résolution par des agents IA est
+aujourd'hui l'étape la plus étudiée. Les bonnes pratiques ne cessent de
+progresser et chacun peut les réutiliser (sous condition d'avoir accès aux
+meilleures IA, bien sûr). Cependant pour accélérer le cycle scientifique
+solution/idéation, il est important de faire progresser les autres étapes,
+notamment %la plus délicate et la moins étudiée à ce jour, à savoir 
+la
+formation de nouvelles idées. 
+% Par ailleurs, et pour la même raison, il est
+% important que ledit cycle puisse progresser sans qu'une intervention humaine
+% soit nécessaire.
+
+Pathfinder est une méthode agentique pour cette étape d'idéation. On
+délimite un espace de recherche en déclarant des corpus d'unités de
+connaissance, on demande ensuite à des agents de construire
+systématiquement et de classer par mérite des combinaisons entre ces
+unités. Une fois identifiées les combinaisons les plus prometteuses, on
+lance la phase de résolution sur celles-ci. Le recours à des agents IA
+permet de travailer à l'échelle. La créativité attendue découle du
+caractère systématique du croisement de corpus; les questions à poser ne
+sont pas explicites. On peut ensuite boucler ces structures en reversant
+les produits de la recherche dans les corpus eux-mêmes pour obtenir des
+machines idéatives récursives.
 
 \section{Proposition}
-Pathfinder est une méthode, et un moteur, pour cette étape. On déclare des
-corpus d'unités de connaissance, on demande à des agents de chercher les
-rapprochements prometteurs entre elles, puis d'instruire les meilleurs
-jusqu'à un résultat vérifié. Nous proposons un langage de description de ces
-machines. Une description tient en une vingtaine de lignes et cinq blocs:
-les corpus, les questions, le graphe des candidats, la chaîne des opérations
-et les réglages. Une personne la lit, un agent l'exécute.
+
+On se propose de développer dans le cadre du projet QMax un outil basé sur
+Pathfinder pour accélérer la recherche interne au projet. Pour ce faire
+nous allons construire un langage de description de ces machines idéatives
+qui va permettre au projet de formuler et déployer des stratégies de
+recherche à plus grande échelle. Le langage de description sera fait de
+sorte que les machines idéatives puissent se décrire de manière concise via
+la définition de blocs: les corpus et leur construction, les questions
+qui gouvernent leur mise en relation, le graphe pondéré des relations
+obtenu après la première phase, puis la chaîne proprement dite des
+opérations. Un humain peut définir les grandes lignes de la
+recherche, en co-rédiger la spécification avec un agent, puis en
+délégant l'implémentation et l'exécution.
 
 \section{Exemple: méthodes quantiques et cas d'usage industriels}
-Le Quantum Software Lab (QSL) confronte ses méthodes aux charges de
-travail publiées par les constructeurs.
+Voici la spécification d'une recherche exécutée par le Quantum Software
+Lab. La machine confronte les méthodes développées par QSL aux exemples de
+déploiements quantiques publiées par les constructeurs.
 
 \begin{lstlisting}
-# methodes x applications
-corpora
-  Q : article de methode
+Corpora
+  Q : methodes
     from      88 articles du QSL
-  P : article d'application
+  P : applications
     from      124 articles de constructeurs
     grows by  les sources citees dans les notes
-questions
-  Apply : (Q, P)  "La methode q s'applique-t-elle a la charge p,
+
+Questions
+  Apply : (Q, P)  "La methode q s'applique-t-elle a la 
+                   tache quantique executee dans p,
                    comment, et avec quel effet ?"
                   interest: pour q comme pour p
-graph
+Graph
   G = Q x P                                # 10 912 paires
-pipeline
+
+Pipeline
   repeat cycle:
     scan(G, Apply); keep top k            # un score par paire
     research -> note: DRAFT | PAUSE       # pairs et verificateur
     paper(DRAFT)
-policy
-  budget   en jetons, par cycle
 \end{lstlisting}
 
-Ces lignes disent ce que des pages de configuration cachent: quels savoirs
+% Policy
+%   budget   en jetons, par cycle
+
+La spécification fixe quels savoirs
 sont croisés, quelle question est posée à chaque paire, où la rareté
 s'exerce (\texttt{keep}), et par où la machine se nourrit de ses propres
-résultats (\texttt{grows by}). Les mêmes blocs décrivent une douzaine de
-déploiements existants, en algorithmique quantique, en finance et en
+résultats (\texttt{grows by}). Le même langage technique décrit une douzaine de
+déploiements existants, en algorithmique et applications quantiques, en finance et en
 mathématiques.
 
-\section{Objectifs du programme}
+\section{Objectifs}
 \begin{enumerate}
-\item \textbf{Lisible.} Un langage agréable à lire et à montrer, qui donne
-envie de monter sa propre machine.
+\item \textbf{Lisible et communicable.} Un langage agréable à lire et à montrer, qui simplifie
+la co-construction de machines.
 \item \textbf{Compositionnel.} La sortie d'une machine devient un corpus
 d'une autre: du cas d'usage à la primitive, puis à l'algorithme publié.
-\item \textbf{Exécutable.} Un exécuteur lit la description, et deux
-exécutions font le même travail.
+Le calcul relationnel sous-jacent se prête naturellement à la composition.
+\item \textbf{Exécutable.} L'exécuteur suit la description et consigne les corpus, les décisions et le budget consommé.
 \item \textbf{Programmable par des agents.} Les agents écrivent eux-mêmes
-des descriptions, sous des budgets et des garde-fous qu'ils ne peuvent
-lever.
-\item \textbf{Versionné.} Une description porte un nom et un numéro. Tout
-changement de la machine est une nouvelle description, qui dit laquelle
-elle suit et pourquoi.
-\item \textbf{Évolutif.} On fait varier une description à dessein, on
-compare les résultats des variantes, et l'on améliore ainsi les machines
-par une évolution structurée de leurs descriptions.
+des descriptions, sous supervision des budgets et autres garde-fous
+\item \textbf{Versionné.} Chaque version indique la description dont elle est issue et la raison du changement.
+\item \textbf{Évolutif.} On fait varier une description et on compare les résultats pour améliorer la machine.
 \end{enumerate}
 
-\section{État et suite}
-Le langage existe sous forme de note, éprouvée sur les déploiements en
-cours. Les deux premiers objectifs sont servis, le troisième est préparé,
-le cinquième est posé. Restent à construire l'exécuteur, puis les premières
-expériences de variation, dont aucune n'a encore été menée. Questions
-ouvertes: comment évaluer une idée avant de l'instruire, comment comparer
-deux machines à budget égal, quelle part des réglages doit figurer dans le
-texte.
-
-\textbf{Ambition.} Que ce langage devienne la langue commune dans laquelle
-on conçoit et on communique les machines idéatives.
+% \section{Point de départ, livrables et évaluation}
+% La première spécification décrit déjà des déploiements de Pathfinder et leur
+% composition. Le lot livrera une spécification versionnée, un exécuteur pour
+% le moteur Pathfinder et un rapport sur une première expérience comparative.
+% Sur le cas quantique ci-dessus, on comparera la sélection par score à un
+% tirage au sort parmi les mêmes paires, à budget égal. Pour chaque stratégie,
+% on comptera les paires pour lesquelles les vérificateurs confirment que la
+% méthode s'applique à la charge de travail. Cette expérience reste à mener.
 
 \end{document}
