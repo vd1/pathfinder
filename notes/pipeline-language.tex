@@ -934,6 +934,88 @@ pipeline
   maps(organisations, events)
 \end{lstlisting}
 
+\subsection{Out-take layers}
+
+An out-take layer works on what a deployment has released. It is the mirror
+of an intake layer: it collides nothing, and most of its questions have one
+side. It measures the outputs, tests them, and asks what they are good for.
+
+\paragraph{nobel aftermath.}
+The work done on the nobel papers after the campaign. The campaign's own
+ratings were not blind, so the released papers were rated again, by two
+model families, on a scale set by published papers. The best one was then
+given an invented use, and an application paper was written for it, with a
+plan for hardware and a comparison with classical methods. A second agent
+rechecked that paper's figures. Five more papers are being sorted and their
+claims tested on small instances.
+
+\begin{lstlisting}
+# nobel aftermath 1, after nobel: the campaign's ratings were not
+#   blind; released papers are rated again, then tested for use.
+#   No note is redone.
+corpora
+  Papers : released paper
+    from        the nobel campaign                         # 83
+    revised by  remarks made by hand, then present; release
+  Anchors : published paper
+    from        38 arXiv papers in three venue tiers
+  Uses : scenario  "an invented use of one paper's result"
+    grows by    invent(paper)
+  Apps : application paper
+    from        apply
+    revised by  recheck
+questions
+  Worth : (paper)  "How significant is this result?"
+                   rate:     score 1 to 10 + note | journal | strong
+  Use   : (paper)  "Does this result beat the best classical method
+                    anywhere?"
+                   scan:     kind of speedup + black box or not
+                             + testable claims
+  True  : (paper)  "Do the central claims hold on small instances?"
+                   verify:   note + HOLDS | FAILS | UNTESTABLE
+  Run   : (paper, scenario)
+                   "What would it take to run this on hardware for
+                    this use?"
+                   interest: break-even against the best classical
+                             method
+                   apply:    application paper
+  Right : (application paper)
+                   "Are its numbers and its conclusions right?"
+                   recheck:  note + CONFIRMED | FRAGILE | WRONG
+  Known : (question)  "Is this extension already published?"
+                   check:    note + DONE | PARTLY | OPEN
+graph
+  G = links(Papers, Uses) by invention   # one scenario per paper so far
+pipeline
+  rate(Anchors, Worth, Opus | Astra)             # a scale per rater
+  keep rated 7 or more by the campaign; keep sample 8 -> Top  # 32 + 8
+  rate(Top, Worth, blind, Opus | Astra)
+  experiment: rate(notes of Top, Worth) without the verifier's text
+  keep above 6 on Opus -> Best                   # 1
+  experiment: lengthen(Best) -> three versions; rate again  # no effect
+  apply(the edge of G at Best, Run) -> Apps
+  recheck(Apps, Right)                           # FRAGILE
+  check(weighted extension, Known)               # PARTLY
+  keep above 7 on Astra -> Pilot                 # 5
+  scan(Pilot, Use); verify(Pilot, True)          # running
+  keep by hand; apply                            # planned
+  report                                         # to the operator
+policy
+  rate     one call per paper, on a blinded text, one to three repeats
+  apply    one agent with web search and a simulation it runs
+  recheck  another agent, which derives its figures before it reads
+           the author's
+  verify   exact linear algebra on small instances, with a search for
+           violations
+\end{lstlisting}
+
+Three things show. The application step is the one question with two
+sides, a paper against an invented scenario: it is the question of qaf
+asked from the other end, and the scenarios are a corpus the layer grows
+itself. Every revision of a paper starts from a remark made by hand, so
+this layer is far from running without a person. And \texttt{verify} is
+the only check here that is not the opinion of a model.
+
 \section{What the notation shows}
 
 \begin{enumerate}
