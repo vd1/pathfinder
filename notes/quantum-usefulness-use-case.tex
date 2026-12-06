@@ -14,53 +14,55 @@ of such pairs is the evidence on which an algorithm is ranked.
 
 \begin{lstlisting}
 # useful quantum algorithms (proposed; nothing has run)
-#     (* a line or an entry only in campaigns that map primitives)
+# * count primitive uses; ** also research the nominated links
 corpora
   Reviews : paper
-    from     Dalzell, Babbush, Bidart and Laura et al.
+    from     Dalzell et al., arXiv:2310.03011v2
+             Babbush et al., arXiv:2511.09124v3
+             Bidart et al., arXiv:2509.19709v1
+             Laura et al., doi:10.3390/info17090908
     read as  full text, figures, tables and references
   Vendors : paper
     from     a dated snapshot of the agQSL vendor-app paper corpus
     read as  full text with constructor and primary-source identifiers
   U : use case  "one user's decision and its economic stakes"
     from     decompose(each paper of Reviews and of Vendors)
-  P : problem  "input, instance regime, output and accuracy contract"
+  Prob : problem  "input, instance regime, output and accuracy contract"
     from     the same decomposition
-  A : algorithm  "a procedure proposed for a stated problem"
+  Alg : algorithm  "a procedure proposed for a stated problem"
     from     the same decomposition
-  C : edge(U, P)
+  C : edge(U, Prob)
     read as  the decision, problem contract and located source claims
   Top : algorithm
     read as  the selected algorithm and the evidence for its uses
-  T : quantum primitive                                    # *
+  Prim : quantum primitive                                    # *
     from     qap-atlas v0.4 at a recorded revision
     read as  the catalogue definition and documented variants
 questions
-  Useful  : (A, set of C)  "How valuable are the uses of a?"
+  Useful  : (Alg, set of C)  "How valuable are the uses of a?"
                    interest: decisions improved by an end-to-end
                              quantum advantage
-                   scan:     score (economic value x end-to-end
-                             quantum benefit) + evidence strength
-                             + grounds, or cannot tell
-  Uses    : (Top, T)  "Where does a use t, and at what cost?"   # *
+                   scan:     score + evidence strength + grounds,
+                             or cannot tell
+  Uses    : (Top, Prim)  "Where does a use t, and at what cost?"   # **
                    research: note + role + variant + calls and
                              precision + substitutes + effect of a
                              cheaper primitive
-  Verify  : (Top, P)  "How can the user check the claimed output?"
+  Verify  : (Top, Prob)  "How can this output claim be checked?"
                    research: note + claim + checking procedure
                              + assumptions
   Privacy : (Top, C)  "What must this user conceal from the server?"
                    research: note + protected information
                              + deployment assumptions
 graph
-  K = links(U, P) by the decomposer     # its edges are the items of C
-  R = links(A, C) by the decomposer, in Reviews
-  V = links(A, C) by the decomposer, in Vendors
+  K = links(U, Prob) by the decomposer     # its edges are the items of C
+  R = links(Alg, C) by the decomposer, in Reviews
+  V = links(Alg, C) by the decomposer, in Vendors
   G = R + V
   H(a, c) if  a is in Top, and G(a, c)
   B(a, p) if  H(a, c), and p is the problem of c
-      # a in A, c in C, p in P
-  D = links(Top, T) by nomination, with located evidence   # *
+      # a in Alg, c in C, p in Prob
+  D = links(Top, Prim) by nomination, with located evidence   # *
 pipeline
   # each route is scored on its own evidence, then both together
   scan(R, Useful) -> ReviewRanks
@@ -68,13 +70,14 @@ pipeline
   table(ReviewRanks, VendorRanks, R - V, V - R, G)
   scan(G, Useful) -> MergedRanks
   keep top k of MergedRanks -> Top
-  research(D, Uses) -> PrimitiveNotes                      # *
-  table(PrimitiveNotes, by primitive) -> Demand            # *
+  table(D, by primitive) -> Demand                         # *
+  research(D, Uses) -> PrimitiveNotes                      # **
   # verification and privacy both read the fixed shortlist
   research(B, Verify) -> Checks
   research(H, Privacy) -> Requirements
   report(Top, ReviewRanks, VendorRanks, Checks, Requirements)
   report(Demand)                                           # *
+  report(PrimitiveNotes, by primitive)                     # **
 policy
   sources   Pin all paper versions and the vendor snapshot. If the
             database is refreshed, retain its predecessor for comparison.
@@ -87,38 +90,48 @@ policy
             source names and record disputed matches. Count a shared
             primary result once in the union. Tabulate overlap both
             by algorithm and by the full application claim.
-  Useful    Set the scales, the rule for aggregating uses, k and the
-            tie rule before scoring. Compare at matched output quality
-            against a strong applicable classical method. Include
-            input, output, repetitions and classical costs. Assume
+  scan      Useful: agree the scoring axes, scales, combination rule,
+            aggregation over uses, k and tie rule before scoring.
+            Compare at matched quality with a strong classical method.
+            Include input, output, repetitions and classical costs. Assume
             the specified machine exists. Record the strongest use,
             breadth of uses and evidence strength separately. Report
             unscorable nominations in each list. Rank scored items.
-  Uses      Pin v0.4 before mapping. Record unmapped work. Count an
-            algorithm once per primitive across variants. Distinguish
-            required uses from optional alternatives. Report reach
-            among Top and the change in end-to-end cost under a stated
-            primitive improvement, with unknown costs marked.
-  Verify    State the decision, search, estimation or sampling claim.
-            Where meaningful, record NP membership and its basis.
+  nominate  A reader links implementations to v0.4 cards and cites
+            a passage for each link. Pin the authoritative v0.4
+            revision before mapping. If unavailable, defer this branch.
+            Record unmapped work and unresolved links separately.
+  table     For each primitive count distinct algorithms with a
+            supported link. Give the denominator and mapping coverage;
+            separate required uses and alternatives. Variants of one
+            primitive count once for each algorithm.
+  research  Uses: check each nominated link and estimate the change
+            in total cost under a stated primitive improvement.
+            Mark unknown costs.
+            Verify: state the decision, search, estimation or sampling
+            claim. Where meaningful, record NP membership and its basis.
             Distinguish checking a witness, an optimality claim,
             an error guarantee and faithful execution. Give classical
             checks and any quantum protocol the claim requires.
-  Privacy   Record who learns the input, output and choice of instance,
+            Privacy: record who learns the input, output and task,
             the trust model, and whether concealment is required,
             unnecessary or unresolved for this deployment.
 \end{lstlisting}
 
-The side of \texttt{Useful} opposite the algorithm is a set of edges of
-another graph, so a score rests on located claims and not on the name of an
-application. The routes are scanned apart before they are scanned together,
-and the table of what one route has and the other lacks is an output. The
-shortlist is fixed by usefulness alone. \texttt{H} and \texttt{B} are
-computed from it by rule, so verification and privacy cannot change the
-ranking they read. The starred lines map the shortlist onto the Atlas
-primitives; the demand table they give can inform the priors of a later
-Pathfinder search.
+The review and vendor scans measure what each route supports on its own.
+The merged scan judges each algorithm afresh using all its evidence.
+If the routes cover \(r\) and \(v\) distinct algorithms assessed, with
+\(m\) in their union, full coverage takes \(r+v+m\) algorithm judgments.
+When both routes cover the same algorithms, that is three judgments per
+algorithm. With disjoint coverage it is two. Token costs also depend on
+how much evidence each judgment reads.
 
-Two choices are open and must be settled before a run: the usefulness
-rubric, that is the scales and the rule that aggregates the uses of one
-algorithm, and the value of \(k\).
+Usefulness alone fixes the shortlist. Verification and privacy then read
+it independently. A campaign may count primitive uses directly from the
+supported nominations. A campaign that also investigates the cost of each
+use can report which primitive improvements would change end-to-end costs.
+
+Before a run, the programme must settle the usefulness rubric and the value
+of \(k\). Economic value and end-to-end quantum benefit are proposed
+dimensions. The choice of dimensions, their scales, how to combine them,
+and how to aggregate several uses of an algorithm remain open.
