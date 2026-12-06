@@ -1,0 +1,35 @@
+digraph nested_qaf {
+    graph [bgcolor="#fafaf6", pad=0.28, nodesep=0.32, ranksep=0.30,
+           labelloc=t, labeljust=l, fontname="Helvetica", fontcolor="#203b43",
+           label=<<FONT POINT-SIZE="22"><B>Nested qaf</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="13">What does each scan compare?</FONT><BR ALIGN="LEFT"/> >];
+    node [shape=box, style="rounded,filled", fillcolor="white", color="#849a9b",
+          fontname="Helvetica", fontcolor="#193640", fontsize=13, margin="0.16,0.12"];
+    edge [fontname="Helvetica", fontsize=11, color="#647d80", fontcolor="#354f54",
+          arrowsize=0.65];
+
+    uses [label="Use cases\n22 records"];
+    primitives [label="Primitives\n42 Atlas cards"];
+    papers [label="Finance papers\nCollected for the use cases in Fits"];
+    zoo [label="Algorithm papers\nMapped to primitives"];
+
+    fit  [label="Fit",  fillcolor="#264953", fontcolor=white];
+    adds [label="Adds", fillcolor="#264953", fontcolor=white];
+    impl [label="Impl", fillcolor="#264953", fontcolor=white];
+    fits  [label="Fits\nUse case + primitive + connexion", fillcolor="#e8f4ef"];
+    novel [label="Novel\nUse case + primitive + paper + connexion", fillcolor="#e8f4ef"];
+    ready [label="Ready\nSelected matches for research", fillcolor="#e8f4ef"];
+
+    // Each row is a question between two inputs. The lines here are undirected.
+    { rank=same; uses -> fit -> primitives [dir=none, weight=100]; }
+    { rank=same; fits -> adds -> papers [dir=none, weight=100]; }
+    { rank=same; novel -> impl -> zoo [dir=none, weight=100]; }
+    uses -> fits -> novel -> ready [style=invis, weight=40];
+    fit -> adds -> impl [style=invis, weight=30];
+    primitives -> papers -> zoo [style=invis, weight=40];
+
+    // A human selects assessed edges. The selection becomes a downstream input.
+    edge [label="keep by hand", color="#287258", fontcolor="#216448", penwidth=1.6];
+    fit -> fits [constraint=false];
+    adds -> novel [constraint=false];
+    impl -> ready [constraint=false];
+}

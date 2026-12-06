@@ -1,0 +1,29 @@
+digraph statarb_feedback {
+    graph [bgcolor="#fafaf6", pad=0.28, nodesep=0.44, ranksep=0.42,
+           labelloc=t, labeljust=l, fontname="Helvetica", fontcolor="#203b43",
+           label=<<FONT POINT-SIZE="22"><B>Statarb</B></FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="13">What changes when a strategy card arrives?</FONT><BR ALIGN="LEFT"/> >];
+    node [shape=box, style="rounded,filled", fillcolor="white", color="#849a9b",
+          fontname="Helvetica", fontcolor="#193640", fontsize=13, margin="0.16,0.12"];
+    edge [fontname="Helvetica", fontsize=11, color="#647d80", fontcolor="#354f54",
+          arrowsize=0.65];
+
+    queue [label="Paper queue\nDaily feed + resolved leads"];
+    cards [label="Strategy cards\nHouse cards + cards from research"];
+    trade [label="Trade\nAssess a paper against the cards shown", fillcolor="#264953", fontcolor=white];
+    scores [label="Paper scores\nOne judgement per paper", fillcolor="#e8f4ef"];
+    pick [label="Before each pick\nRescan a bounded batch of stale papers,\nthen pick from the ranked queue"];
+    notes [label="Research notes\nFrom investigating the chosen paper", fillcolor="#e8f4ef"];
+
+    { rank=same; queue; cards; }
+    queue -> trade [label="unscored papers"];
+    cards -> trade [label="set of cards"];
+    trade -> scores;
+    scores -> pick;
+    pick -> notes [label="up to five picks per day"];
+
+    // Growth feeds later work. A separate dashed edge marks invalidation.
+    queue:w -> notes:w [dir=back, weight=0, label="resolve new leads", color="#287258", fontcolor="#216448"];
+    notes:e -> cards:e [constraint=false, label="add new cards", color="#287258", fontcolor="#216448"];
+    cards -> scores [constraint=false, style=dashed, color="#a04d20", fontcolor="#894018",
+                     label="a new card marks\nearlier scores stale"];
+}
