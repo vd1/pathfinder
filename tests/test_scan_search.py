@@ -100,3 +100,15 @@ def test_a_codex_reader_with_search_keeps_the_read_only_sandbox(tmp_path):
     cmd = transport._command(_real(tmp_path, "codex"), "m", tools=True, search=True, cwd=tmp_path, reads=True)
     assert "--search" in cmd and cmd[cmd.index("--sandbox") + 1] == "read-only"
     assert "sandbox_workspace_write.network_access=true" not in cmd
+
+
+def test_a_searching_judge_is_not_given_the_paper_pool_rule(tmp_path):
+    """Nagoya, 7 December 2026: the rule named the shared pool and said to report missing papers rather than
+    fetch them, so the judge went to the shell first and was told not to look anything up."""
+    c = _campaign(tmp_path, scan={"search": True})
+    judge = transport.request("p", model="m", tools=True, search=True, reads=True, cwd=c.root, timeout=10,
+                              thread="Q1P1", stage="scan", actor="judge")
+    reviewer = transport.request("p", model="m", tools=True, search=True, reads=True, cwd=c.root, timeout=10,
+                                 thread="Q1P1", stage="paper_review", actor="reviewer")
+    assert transport.pool_rule(c, judge) == ""
+    assert "Shared pool" in transport.pool_rule(c, reviewer)          # other readers keep it

@@ -9,7 +9,7 @@ FAKE = str(Path(__file__).parent / "fake_cli.py")
 
 def pool_rule_size(c, tools=False):
     request = transport.request("", model="m", tools=tools, search=False, cwd=c.root,
-                                timeout=10, thread="T", stage="scan", actor="judge")
+                                timeout=10, thread="T", stage="peer", actor="ada")
     return len(transport.pool_rule(c, request))
 
 

@@ -552,6 +552,8 @@ def pool_rule(campaign, request) -> str:
     from . import library, collection
     if not (request.tools or request.reads or collection.enabled(campaign)):
         return ""
+    if request.stage == "scan" and not collection.enabled(campaign):
+        return ""                                  # a searching judge has its two items in the prompt and looks outward
     return library.request_rule(campaign, request)
 
 
