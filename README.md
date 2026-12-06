@@ -197,6 +197,26 @@ its error and no score, and a later `pathfinder scan` leaves it alone;
 `pathfinder scan --retry-failed` scores such pairs again. A failed row is
 always asked again.
 
+**A judge that searches the web.** `"scan": {"search": true}` makes the
+by-pair judge a reader with web search: it may read files and search, and
+has no tool to write or to run a command that changes anything. Under Claude
+its tools are Read, Glob, Grep, WebSearch and WebFetch; under Codex it runs
+in the read-only sandbox with `--search`. The setting is off by default, and
+without it the judge has no tools, as before.
+
+- The campaign must bring its own `prompts/scan.md`. The engine's prompt
+  tells the judge to use the text alone, so the scan refuses to start
+  without one.
+- Each row carries `"search": true` and `tool_calls`, the number of tool
+  uses the call reported. A row with `tool_calls` 0 was judged without a
+  search. The searches themselves (queries, pages opened) are in the call's
+  raw events under `transport-evidence/`.
+- Sources the judge cites belong in the deployment's `scan_contract`, as a
+  field of `extra` with its own check. The engine does not verify a link.
+- The one repair turn after a refused reply has no tools.
+- Raise `"scan": {"seconds": N}`: a searching call takes minutes, not
+  seconds. The setting is refused by row and with a restricted collection.
+
 ## Conditional scans
 
 By default each pair is scored once, against the two papers only. A campaign that learns as it goes (proofTree's

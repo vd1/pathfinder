@@ -117,6 +117,13 @@ def validate_settings(raw: dict) -> None:
     for key in ("seconds", "row_seconds"):
         if key in spec and (isinstance(spec[key], bool) or not isinstance(spec[key], (int, float)) or spec[key] <= 0):
             raise ValueError(f"scan.{key} must be a positive number of seconds, got {spec[key]!r}")
+    if "search" in spec:
+        if not isinstance(spec["search"], bool):
+            raise ValueError(f"scan.search must be true or false, got {spec['search']!r}")
+        if spec["search"] and spec.get("mode", "pair") != "pair":
+            raise ValueError("scan.search applies to a scan by pair: a row judge has no web search")
+        if spec["search"] and "restricted_collection" in raw:
+            raise ValueError("scan.search cannot be used with a restricted collection, whose calls never search")
     name = spec.get("edges")
     if name is not None:
         from pathlib import Path
@@ -346,8 +353,19 @@ def run(campaign, stop=lambda: False, retry_failed: bool = False):
     _score(campaign, [(pid, q, p) for pid, q, p in pairs(campaign) if pid not in seen], ctx, stop)
 
 
+def searching(campaign) -> bool:
+    """Whether the by-pair judge may search the web ("scan": {"search": true}): it is then a reader, with tools
+    to read and to search and none to write. The engine's own scan prompt tells the judge not to browse, so a
+    searching scan needs the campaign's prompt."""
+    return bool(settings(campaign).get("search"))
+
+
 def _score(campaign, todo, ctx, stop):
     write, halted = threading.Lock(), threading.Event()
+    web = searching(campaign)
+    if web and not campaign.path("prompts/scan.md").is_file():
+        raise ValueError("scan.search needs the campaign's own prompts/scan.md: the engine's scan prompt tells the "
+                         "judge to use the text alone")
     spec = (campaign.raw or {}).get("scan_contract")
     contract = schema(campaign)
     stamp = {}
@@ -364,16 +382,20 @@ def _score(campaign, todo, ctx, stop):
         check = _check(campaign, pctx)
         row = {"pair_id": pid, "q": q["id"], "p": p["id"], "feasibility": None, "gain": None,
                "connexion": None, "rationale": None, "model": campaign.scan_model, "seconds": 0, "cost": 0, "error": None}
+        if web:
+            row.update(search=True, tool_calls=0)     # how the row was judged, and how many tool uses it reported
         for attempt in range(2):
             request = transport.ModelRequest(
                 identity=f"{pid}:scan:{attempt}" + (f":{pctx['sha256'][:12]}" if pctx else ""),
                 prompt=render(campaign, q, p, pctx), model=campaign.scan_model,
-                tools=False, search=False, cwd=campaign.path("scan-work"),
+                tools=web, search=web, reads=web, cwd=campaign.path("scan-work"),
                 timeout=int(settings(campaign).get("seconds", DEFAULT_SECONDS)), thread=pid,
                 stage="scan", actor="judge", schema=contract)
             try:
                 r = transport.execute(campaign, request)
                 row["seconds"] += r["seconds"]; row["cost"] += r["cost"] or 0
+                if web:
+                    row["tool_calls"] += r.get("tool_calls") or 0
                 if r.get("transport_failed") or r.get("error"):
                     row["error"] = r.get("error") or "transport failed"; continue      # the call failed: ask again
                 v, fixed = contracts.ensure(campaign, request, r, contract if spec else "scan", check)
