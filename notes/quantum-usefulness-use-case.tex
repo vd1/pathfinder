@@ -41,11 +41,11 @@ corpora
              6cb58519d433483c25e4504e1ae407b21edbe560
     read as  the full card at each P.jsonl text path, with variants
 questions
-  Useful  : (Alg, set of C)  "How valuable are the uses of a?"
+  Useful  : (Alg, set of C)  "What is the most valuable use of a?"
                    interest: decisions improved by an end-to-end
                              quantum advantage
-                   scan:     score + evidence strength + grounds,
-                             or cannot tell
+                   scan:     score 0 to 10 + best use + decision assumption
+                             + valuation evidence, or value unquantified
   Uses    : (Top, Prim)  "Where does a use t, and at what cost?"   # **
                    research: note + role + variant + calls and
                              precision + substitutes + effect of a
@@ -71,6 +71,8 @@ pipeline
   scan(V, Useful) -> VendorRanks
   table(ReviewRanks, VendorRanks, R - V, V - R, G)
   scan(G, Useful) -> MergedRanks
+  table(MergedRanks, by score with counts) -> Distribution
+  choose(Distribution, by hand) -> k
   keep top k of MergedRanks -> Top
   table(D, by primitive) -> Demand                         # *
   research(D, Uses) -> PrimitiveNotes                      # **
@@ -92,13 +94,23 @@ policy
             source names and record disputed matches. Count a shared
             primary result once in the union. Tabulate overlap both
             by algorithm and by the full application claim.
-  scan      Useful: agree the scoring axes, scales, combination rule,
-            aggregation over uses, k and tie rule before scoring.
+  scan      Useful: assess the incremental value of each application.
+            The highest application score sets the algorithm score.
+            Use the full 0 to 10 scale across both routes. Anchor 10
+            at industry-wide impact, as with Shor's algorithm for
+            public-key cryptography. Each paper can score anywhere
+            on the scale regardless of the other papers in its batch.
             Compare at matched quality with a strong classical method.
-            Include input, output, repetitions and classical costs. Assume
-            the specified machine exists. Record the strongest use,
-            breadth of uses and evidence strength separately. Report
-            unscorable nominations in each list. Rank scored items.
+            Include input, output, repetitions and classical costs.
+            Take the published guarantees under their stated conditions
+            and assume the specified machine exists.
+            Record how the output changes the user's decision or the
+            cost of reaching it. Cite the basis for valuing that change.
+            Mark unsupported valuations "value unquantified". Keep them
+            visible alongside scored uses. If none can be scored, mark
+            the algorithm "value unquantified" as well.
+  choose    After step 3 the operator inspects the merged score
+            distribution and records the chosen shortlist size k.
   nominate  A reader links implementations to v0.4 cards and cites
             a passage for each link. Use atlas_card as the stable ID.
             Record unmapped work and unresolved links separately.
@@ -132,7 +144,16 @@ it independently. A campaign may count primitive uses directly from the
 supported nominations. A campaign that also investigates the cost of each
 use can report which primitive improvements would change end-to-end costs.
 
-Before a run, the programme must settle the usefulness rubric and the value
-of \(k\). Economic value and end-to-end quantum benefit are proposed
-dimensions. The choice of dimensions, their scales, how to combine them,
-and how to aggregate several uses of an algorithm remain open.
+The programme settles the usefulness rubric before scoring and chooses
+\(k\) after inspecting the merged score distribution.
+One high-value application takes precedence over several modest gains.
+Breadth and the evidence for the valuation are reported separately.
+The algorithm receives the highest supported application score. Each score
+carries the assumption linking the output to the user's economic decision.
+On this scale, Shor's algorithm anchors 10. A sufficiently capable quantum
+computer could use it to factor RSA moduli or solve the discrete logarithms
+underlying elliptic-curve cryptography. Organisations across an industry
+that relies on these systems would have to change how they secure
+communications and authenticate signatures. The pilot will test how
+consistently papers can be scored below that anchor. The tie rule remains
+open.
