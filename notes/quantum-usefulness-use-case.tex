@@ -36,8 +36,10 @@ corpora
   Top : algorithm
     read as  the selected algorithm and the evidence for its uses
   Prim : quantum primitive                                    # *
-    from     qap-atlas v0.4 at a recorded revision
-    read as  the catalogue definition and documented variants
+    from     the 42 public Atlas v0.4 cards dated 27 October 2026,
+             rendered in qaf at the pinned corpus commit
+             6cb58519d433483c25e4504e1ae407b21edbe560
+    read as  the full card at each P.jsonl text path, with variants
 questions
   Useful  : (Alg, set of C)  "How valuable are the uses of a?"
                    interest: decisions improved by an end-to-end
@@ -98,8 +100,7 @@ policy
             breadth of uses and evidence strength separately. Report
             unscorable nominations in each list. Rank scored items.
   nominate  A reader links implementations to v0.4 cards and cites
-            a passage for each link. Pin the authoritative v0.4
-            revision before mapping. If unavailable, defer this branch.
+            a passage for each link. Use atlas_card as the stable ID.
             Record unmapped work and unresolved links separately.
   table     For each primitive count distinct algorithms with a
             supported link. Give the denominator and mapping coverage;
