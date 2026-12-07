@@ -17,6 +17,9 @@ Write the brief to {{BRIEF}} in Markdown, with these sections:
 6. Dead ends and warnings: approaches abandoned, and traps (units, time zones, look-ahead, survivorship).
 7. Not in the note: anything else a builder needs that the note does not say.
 
+Give every path, in every section and in any command you quote, relative to the thread folder. Write no
+absolute path: the campaign may be moved or copied, and the brief must still be right.
+
 State only what the ledger, the note or the files support. Where the research did not settle something a
 builder will need, say so plainly; do not fill the gap. Do not change any file other than the brief.
 {{CORRECTION}}

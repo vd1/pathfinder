@@ -238,7 +238,7 @@ def main(argv=None):
     return _dispatch(ns, c)
 
 
-DISPATCHING = {"scan", "explore", "research", "paper", "edit", "present"}
+DISPATCHING = {"scan", "explore", "research", "paper", "edit", "present", "build"}
 
 
 def _dispatch(ns, c):

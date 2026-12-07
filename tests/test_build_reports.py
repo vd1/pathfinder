@@ -87,3 +87,36 @@ def test_the_build_command_retries_a_blocked_stage_and_grants_rounds(tmp_path, c
         cli.main(["--root", str(g.root), "build", "Q1P1", "--grant", "1"])       # a grant needs its reason
     cli.main(["--root", str(g.root), "build", "Q1P1", "--grant", "1", "--reason", "one more"])
     assert "Q1P1: accepted" in capsys.readouterr().out and build.status(g, "Q1P1")["grant"] == 1
+
+
+def test_the_build_command_opens_a_run_and_refuses_an_unaccepted_change(tmp_path, capsys):
+    """statarb PF-02, 7 December 2026: `pathfinder build UNIT` dispatched model calls outside a run, so a changed
+    check extension was neither refused nor recorded, and the stage's receipts named no run."""
+    import json, sys
+    from stubcampaign import make
+    root = tmp_path
+    c = make(root, extensions={"path": "deploy", "build_check": "check_mod:check"}, build={"product": ["rule.py"]})
+    (root / "deploy").mkdir()
+    check = root / "deploy" / "check_mod.py"
+    check.write_text("def check(campaign, unit, product):\n    raise RuntimeError('HTTP 500')\n")
+    sys.modules.pop("check_mod", None)
+    research.run_thread(c, "Q1P1")
+    assert cli.main(["--root", str(root), "edit", "Q1P1"]) in (0, None)        # the first run; the check blocks the stage
+    assert build.status(c, "Q1P1")["status"] == "blocked"
+    lines = lambda name: [json.loads(l) for l in (root / name).read_text().splitlines() if l.strip()]
+    assert len(lines("runs.jsonl")) == 1
+
+    check.write_text("def check(campaign, unit, product):\n    return {'passed': True, 'summary': 'ran clean'}\n")
+    from pathfinder import extensions
+    sys.modules.pop("check_mod", None); extensions._first_seen.clear()        # each command is a new process
+    assert cli.main(["--root", str(root), "build", "Q1P1"]) == 1               # the extension changed: refused
+    assert "refusing to dispatch" in capsys.readouterr().out
+    assert build.status(c, "Q1P1")["status"] == "blocked" and len(lines("runs.jsonl")) == 1
+
+    before = len(lines("receipts.jsonl"))
+    assert cli.main(["--root", str(root), "--accept-change", "check repaired", "build", "Q1P1"]) in (0, None)
+    assert build.status(c, "Q1P1")["status"] == "accepted"
+    runs = lines("runs.jsonl")
+    assert len(runs) == 2 and "check repaired" in json.dumps(runs[-1])
+    fresh = lines("receipts.jsonl")[before:]
+    assert fresh and all(r["run_id"] == runs[-1]["run_id"] for r in fresh)

@@ -552,6 +552,16 @@ marked `final` pauses the stage without a verifier call: use it for a result
 further rounds must not try to remove, such as a backtest that ran correctly
 and lost. A pass is never final. A check that raises, returns anything else
 or changes the candidate blocks the stage and uses no round.
+Raise only when the check itself could not run, such as a source that is
+down. An error that the candidate causes, such as a server refusing a
+malformed request the rule makes, is the candidate's defect: return
+`passed: false`, or the stage blocks on something only the builder can
+repair. Files the builder writes beside the declared product files are
+outside the candidate's hash, so an acceptance does not cover them.
+
+`pathfinder build UNIT` opens a run like any dispatching command: a changed
+`build` section, prompt or check extension since the last run is refused
+without `--accept-change "reason"`, and the stage's receipts name the run.
 
 `build/build.json` holds the status: `running`, `accepted`, `paused`,
 `blocked` or `stopped`. `ITERATE` with no round left pauses the stage;
