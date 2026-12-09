@@ -43,6 +43,7 @@ def main(argv=None):
     sc = sub.add_parser("scan", help="phase A: score every pair")
     sc.add_argument("--rescan", nargs="+", metavar="PAIR", help="score these pairs again against scan-context.json, appending their rows")
     sc.add_argument("--retry-failed", action="store_true", help="by pair: also score again the pairs whose row holds an error and no score")
+    sc.add_argument("--note", metavar="FILE", help="with --retry-failed: text added to the end of the prompt of each pair scored again; its digest is recorded on the row")
     s = sub.add_parser("select", help="freeze the top cut, or every pair at or above --min-score, as shortlist.json")
     s.add_argument("--cut", type=float); s.add_argument("--min-score", type=float); s.add_argument("--force", action="store_true")
     s.add_argument("--per-paper", type=int, help="at most this many pairs per paper; the next best pairs take the places")
@@ -276,7 +277,10 @@ def _dispatch(ns, c):
         if ns.rescan:
             scan.rescan(c, ns.rescan, stop=lambda: runner.stopped(c))
         else:
-            scan.run(c, stop=lambda: runner.stopped(c), retry_failed=ns.retry_failed)
+            if ns.note and not ns.retry_failed:
+                raise ValueError("--note goes with --retry-failed: it is added to the prompt of the pairs being scored again")
+            scan.run(c, stop=lambda: runner.stopped(c), retry_failed=ns.retry_failed,
+                     note=scan.note_text(ns.note) if ns.note else None)
     elif ns.cmd == "select":
         out = select.run(c, ns.cut, ns.force, ns.min_score, ns.per_paper)
         print(f"selected {out['n_selected']} of {out['n_scored']} " + (f"at {out['cut']}%" if out["cut"] is not None else f"at score >= {out['min_score']}")
@@ -287,6 +291,7 @@ def _dispatch(ns, c):
             weighted = f"  weighted {p['weighted']:g} (x {p['weight']:g})" if "weighted" in p else ""
             print(f"  {p['pair_id']}  score {p['score']}  ({p['feasibility']} x {p['gain']}){weighted}")
     elif ns.cmd == "research":
+        scan.require_scores(c, "research")
         return runner.run(c, pairs=ns.pairs, accept_change=ns.accept_change, research_only=ns.research_only)
     elif ns.cmd == "repair-verdict":
         from . import recovery

@@ -197,6 +197,13 @@ its error and no score, and a later `pathfinder scan` leaves it alone;
 `pathfinder scan --retry-failed` scores such pairs again. A failed row is
 always asked again.
 
+`pathfinder scan --retry-failed --note FILE` adds the operator's text to the
+end of the prompt of each pair scored again, for a failure a sentence would
+prevent (a field the judge keeps leaving out). A pair that was never tried
+gets the plain prompt. The row records the note's digest as
+`retry_note_sha256`, and the text is kept in `scan-notes/<digest>.md`. The
+note counts against the scan's prompt budget.
+
 **A judge that searches the web.** `"scan": {"search": true}` makes the
 by-pair judge a reader with web search: it may read files and search, and
 has no tool to write or to run a command that changes anything. Under Claude
@@ -248,6 +255,11 @@ unchanged.
   optional check is loaded like an extension (from `extensions.path`), called as
   `check(campaign, value, context)` with the current context, and rejects a reply by raising `ValueError`:
   one repair turn, then the row is a contract failure. The engine does not interpret `extra`.
+  With `"scores": false` in the contract, the engine's two scores are not asked for: the reply's schema
+  holds neither, a judged row has `"scores": false` and no error, and `select` and `research` are refused,
+  since there is nothing to rank. It needs the campaign's own `prompts/scan.md` (the engine's prompt asks for
+  the scores) and a scan by pair. Use it when the whole judgement is in the deployment's fields, in place of
+  telling the judge to write zero twice.
 - **Rescans.** `pathfinder scan --rescan PAIR ...` (`scan.rescan`) scores named pairs again against the
   current context and appends their rows; earlier rows are never rewritten. A pair already scored at this
   context is skipped, so a resumed rescan repeats no call, and a failed one is tried again. `scan.current`

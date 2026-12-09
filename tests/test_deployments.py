@@ -53,7 +53,10 @@ def test_statarb_prepares_freezes_and_runs_the_candidate_engine(tmp_path, monkey
     receipts = [json.loads(l) for l in (root / "receipts.jsonl").read_text().splitlines()]
     assert receipts and {r["backend"] for r in receipts} == {"stub"} and len({r["run_id"] for r in receipts}) == 1
     record = json.loads((root / "run.json").read_text())
-    assert record["engine"]["path"].startswith(str(root / "engine"))          # the frozen copy ran, not the checkout
+    # the frozen copy ran, not the checkout; since statarb 6ecdb9c0 an investigation's engine is a link to the
+    # copy its version shares, so the two are compared as real paths
+    assert Path(record["engine"]["path"]).resolve().is_relative_to((root / "engine").resolve())
+    assert not Path(record["engine"]["path"]).resolve().is_relative_to(ROOT.resolve())
     # statarb's research brief reached the prompts it appends to
     probe = ("import pathfinder, json, sys; from pathfinder import config, resources; c = config.load(sys.argv[1]); "
              "print(json.dumps({'origin': pathfinder.__file__, 'prompts': {r: resources.prompt_template(c, r) "

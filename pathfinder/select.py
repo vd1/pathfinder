@@ -85,6 +85,7 @@ def run(campaign, cut: float | None = None, force: bool = False, min_score: floa
     the ranking and `min_score` use the weighted score.
     """
     from . import scan
+    scan.require_scores(campaign, "select")
     weighed = weights(campaign)
     raw = campaign.path("scan.jsonl").read_bytes()
     rows = scan.current(campaign, [json.loads(l) for l in raw.decode().splitlines() if l.strip()])   # a rescanned pair once

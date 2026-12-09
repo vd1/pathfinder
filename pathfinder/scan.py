@@ -203,10 +203,27 @@ def validate_contract(raw: dict) -> None:
     if not (isinstance(spec, dict) and isinstance(spec.get("name"), str) and spec["name"]
             and isinstance(spec.get("fields"), dict) and spec["fields"]
             and all(isinstance(v, dict) for v in spec["fields"].values())
-            and set(spec) <= {"name", "fields", "check"}
+            and set(spec) <= {"name", "fields", "check", "scores"}
             and (spec.get("check") is None or isinstance(spec["check"], str))):
         raise ValueError("scan_contract must be {\"name\": string, \"fields\": {name: JSON Schema}, \"check\": "
-                         "optional \"module:function\"}")
+                         "optional \"module:function\", \"scores\": optional true or false}")
+    if not isinstance(spec.get("scores", True), bool):
+        raise ValueError(f"scan_contract.scores must be true or false, got {spec['scores']!r}")
+    if spec.get("scores") is False and isinstance(raw.get("scan"), dict) and raw["scan"].get("mode") == "row":
+        raise ValueError("scan_contract.scores cannot be false in a scan by row: a scan by row ranks the partners "
+                         "of each item by the two scores")
+
+
+def unscored(campaign) -> bool:
+    """Whether the campaign's contract says the engine's two scores are not asked for ("scores": false): the
+    judgement is all in the deployment's fields, and nothing ranks the campaign."""
+    return ((campaign.raw or {}).get("scan_contract") or {}).get("scores") is False
+
+
+def require_scores(campaign, what: str) -> None:
+    if unscored(campaign):
+        raise ValueError(f"{what} is refused: this campaign's scan_contract sets \"scores\": false, so its scan "
+                         "holds no scores to rank")
 
 
 def schema(campaign) -> dict:
@@ -217,6 +234,9 @@ def schema(campaign) -> dict:
     s = copy.deepcopy(contracts.SCHEMAS["scan"])
     s["properties"]["extra"] = {"type": "object", "required": list(spec["fields"]), "properties": spec["fields"]}
     s["required"] = [*s["required"], "extra"]
+    if spec.get("scores") is False:               # the two scores are neither required nor described
+        for name in ("feasibility", "gain"):
+            s["properties"].pop(name); s["required"].remove(name)
     return s
 
 
@@ -262,6 +282,9 @@ def done(campaign) -> set[str]:
 
 
 def _scored(r) -> bool:
+    """Whether the row holds a judgement: the two scores, or, under a contract without scores, no error."""
+    if r.get("scores") is False:
+        return r.get("error") is None
     return r.get("feasibility") is not None and r.get("gain") is not None
 
 
@@ -338,19 +361,36 @@ def rescan(campaign, pair_ids, stop=lambda: False):
     _score(campaign, [(pid, *known[pid]) for pid in dict.fromkeys(pair_ids) if pid not in fresh], ctx, stop)
 
 
-def run(campaign, stop=lambda: False, retry_failed: bool = False):
+def note_text(path) -> str:
+    """The operator's note for a retry, read from a file."""
+    try:
+        text = open(path).read()
+    except OSError:
+        raise ValueError(f"--note names {path}, which cannot be read") from None
+    if not text.strip():
+        raise ValueError(f"--note names {path}, which is empty")
+    return text
+
+
+def run(campaign, stop=lambda: False, retry_failed: bool = False, note: str | None = None):
     """@planks("When the connection judge assesses pair \"{pair_id}\"")
     @planks("When the connection scan resumes")
     @planks("When Pathfinder executes scan, peer, consolidation, and verification model requests")
     @planks("When Pathfinder executes one stage attempt")
     @planks("When Pathfinder verifies execution routing")
     """
+    if note is not None and (not retry_failed or mode(campaign) == "row"):
+        raise ValueError("--note goes with --retry-failed, in a scan by pair: it is added to the prompt of the "
+                         "pairs being scored again")
     if mode(campaign) == "row":
         from . import scan_rows
         return scan_rows.run(campaign, stop)
     seen = {r["pair_id"] for r in rows(campaign) if _scored(r)} if retry_failed else done(campaign)
     ctx = context_of(campaign)
-    _score(campaign, [(pid, q, p) for pid, q, p in pairs(campaign) if pid not in seen], ctx, stop)
+    todo = [(pid, q, p) for pid, q, p in pairs(campaign) if pid not in seen]
+    if note is None:
+        return _score(campaign, todo, ctx, stop)
+    _score(campaign, todo, ctx, stop, note, done(campaign))       # the note goes to the pairs that have a row
 
 
 def searching(campaign) -> bool:
@@ -360,9 +400,18 @@ def searching(campaign) -> bool:
     return bool(settings(campaign).get("search"))
 
 
-def _score(campaign, todo, ctx, stop):
+def _score(campaign, todo, ctx, stop, note: str | None = None, noted=frozenset()):
     write, halted = threading.Lock(), threading.Event()
     web = searching(campaign)
+    bare = unscored(campaign)
+    if bare and not campaign.path("prompts/scan.md").is_file():
+        raise ValueError("a scan_contract with \"scores\": false needs the campaign's own prompts/scan.md: the "
+                         "engine's scan prompt asks for the two scores")
+    note_sha = hashlib.sha256(note.encode()).hexdigest() if note is not None else None
+    if note is not None and any(pid in noted for pid, _, _ in todo):
+        kept = campaign.path(f"scan-notes/{note_sha}.md")         # the text itself, by its digest
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(note)
     if web and not campaign.path("prompts/scan.md").is_file():
         raise ValueError("scan.search needs the campaign's own prompts/scan.md: the engine's scan prompt tells the "
                          "judge to use the text alone")
@@ -384,10 +433,20 @@ def _score(campaign, todo, ctx, stop):
                "connexion": None, "rationale": None, "model": campaign.scan_model, "seconds": 0, "cost": 0, "error": None}
         if web:
             row.update(search=True, tool_calls=0)     # how the row was judged, and how many tool uses it reported
+        if bare:
+            row["scores"] = False                     # judged without the two scores: no error is a judgement
+        prompt = render(campaign, q, p, pctx)
+        if note is not None and pid in noted:
+            from . import context
+            prompt = prompt.rstrip("\n") + "\n\n" + note.strip() + "\n"
+            if len(prompt) > context.budget(campaign, "scan"):
+                raise transport.PromptTooLarge(f"input too large: with the retry note the scan prompt is "
+                                               f"{len(prompt)} characters, budget {context.budget(campaign, 'scan')}")
+            row["retry_note_sha256"] = note_sha
         for attempt in range(2):
             request = transport.ModelRequest(
                 identity=f"{pid}:scan:{attempt}" + (f":{pctx['sha256'][:12]}" if pctx else ""),
-                prompt=render(campaign, q, p, pctx), model=campaign.scan_model,
+                prompt=prompt, model=campaign.scan_model,
                 tools=web, search=web, reads=web, cwd=campaign.path("scan-work"),
                 timeout=int(settings(campaign).get("seconds", DEFAULT_SECONDS)), thread=pid,
                 stage="scan", actor="judge", schema=contract)
@@ -405,8 +464,9 @@ def _score(campaign, todo, ctx, stop):
                 row["seconds"] += fixed.get("seconds") or 0; row["cost"] += fixed.get("cost") or 0
             if v is None:
                 row["error"] = fixed.get("error") or "transport failed"; break
-            row.update(feasibility=int(v["feasibility"]), gain=int(v["gain"]), connexion=v.get("connexion"),
-                       rationale=v.get("rationale"), error=None)
+            if not bare:
+                row.update(feasibility=int(v["feasibility"]), gain=int(v["gain"]))
+            row.update(connexion=v.get("connexion"), rationale=v.get("rationale"), error=None)
             if spec:
                 row["extra"] = v["extra"]
             break
