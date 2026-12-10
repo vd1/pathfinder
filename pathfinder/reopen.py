@@ -39,6 +39,8 @@ def records(campaign, pair_id) -> list:
 def reopen(campaign, pair_id: str, grant: str, reason: str, note: str | None = None) -> dict:
     """Record the grant and set the thread to run it; the runner (or `research --pairs PAIR`) runs it."""
     from .runner import Lock
+    from .thread import require_account
+    require_account(campaign, "reopen")
     if (campaign.raw or {}).get("research_scheme") not in SCHEMES:
         raise ValueError("reopen needs the classic scheme (research_scheme absent), eva or composable: it grants a "
                          "verifier-decided step")

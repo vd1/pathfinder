@@ -82,7 +82,7 @@ def _run(campaign, pair_id: str, stop) -> str:
             _set(campaign, pair_id, status="stopped"); return "stopped"
         _set(campaign, pair_id, status="editing", attempt=attempt + 1, failure=None, allowance_seconds=seconds)
         research.write_meta(campaign, pair_id, ed, "readable note", protocol=True)
-        p = _prompt(campaign, "editor", STATUS=st, NOTE=f"{pair_id}.tex", NOTE_STEM=pair_id,
+        p = _prompt(campaign, "editor" if research.consolidates(campaign) else "editor-ledger", STATUS=st, NOTE=f"{pair_id}.tex", NOTE_STEM=pair_id,
                     Q_INPUT=f"inputs/{inp['Q']}", P_INPUT=f"inputs/{inp['P']}", RETRY=retry)
         p += workspace_rule(d, "edited", "note.tex")
         try:

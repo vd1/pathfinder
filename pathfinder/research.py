@@ -11,7 +11,7 @@ from . import context, contracts, transport
 from .context import Section
 from .ledger import Ledger
 from .admission import Refused
-from .thread import (TERMINAL, Stopped, _now, _atomic_write, status, OVERSIZE_FAILURE, _set, install_helper, prepare, thread_sections, _stage_attempts, judge_sections, _consolidate_prompt, evidence_pointer, is_latex_document, write_meta, _inputs, _prompt, _check, _scan_row, pair_context, residual_timeout, peer_call_cap, normalize_consolidation)
+from .thread import (TERMINAL, Stopped, _now, _atomic_write, status, OVERSIZE_FAILURE, _set, install_helper, prepare, thread_sections, _stage_attempts, judge_sections, _consolidate_prompt, consolidates, evidence_pointer, is_latex_document, write_meta, _inputs, _prompt, _check, _scan_row, pair_context, residual_timeout, peer_call_cap, normalize_consolidation)
 from .composable_research import _run_composable
 # Re-exported under their old names for the modules, tests and deployments that still read them from here.
 from .thread import _pair, READING, unfence, paper_meta  # noqa: F401
@@ -30,15 +30,17 @@ def _outline(path) -> str:
 
 
 
-def _iteration_review_seq(ledger):
+def _iteration_review_seq(ledger, revise: bool = False):
     """Classic ITERATE reviews reopen readiness, including after a process restart.
 
     Keep these reviews distinct from substantive research entries and REVISE:
     peers must acknowledge the request but need not invent a finding to finish.
+    Without consolidation (`revise`) a REVISE is answered by the peer too, so it reopens readiness as well.
     """
+    opening = ("ITERATE:", "REVISE:") if revise else ("ITERATE:",)
     return max((r["seq"] for r in ledger.read()
                 if r["actor"] == "verifier" and r["kind"] == "review"
-                and r["text"].startswith("ITERATE:")), default=0)
+                and r["text"].startswith(opening)), default=0)
 
 
 def _peers(campaign, pair_id, stop):
@@ -55,7 +57,7 @@ def _peers(campaign, pair_id, stop):
 
     peers = list(campaign.peers)
     grant = status(campaign, pair_id).get("grant") or {}
-    review_seq = max(_iteration_review_seq(L), grant.get("ready_after") or 0)   # a reopen asks for research too
+    review_seq = max(_iteration_review_seq(L, not consolidates(campaign)), grant.get("ready_after") or 0)   # a reopen asks for research too
     from . import orphan_recovery
     used, carried = orphan_recovery.peer_carry(campaign, pair_id, dict(round=status(campaign, pair_id)["round"], review_seq=review_seq))
     outlines = "".join(_outline(d / "inputs" / inp[side]) for side in "QP")
@@ -194,6 +196,7 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
     d = prepare(campaign, pair_id); L = Ledger(d / "ledger.jsonl"); A = campaign.allowances
     note, verdicts = d / f"{pair_id}.tex", d / f"{pair_id}.verdict.json"
     inp = _inputs(d)
+    direct = not consolidates(campaign)         # one peer, no account: the verifier judges the ledger
     try:
         while True:
             s = status(campaign, pair_id)
@@ -204,7 +207,9 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
                 _check(stop); _peers(campaign, pair_id, stop)
                 if L.latest_substantive() == 0:
                     _set(campaign, pair_id, stage="done", status="PAUSE", reason="empty ledger"); return "PAUSE"
-                _set(campaign, pair_id, stage="consolidate")
+                _set(campaign, pair_id, stage="verify" if direct else "consolidate")
+            elif s["stage"] == "consolidate" and direct:     # the setting came after the thread began
+                _set(campaign, pair_id, stage="verify", repair=None)
             elif s["stage"] == "consolidate":
                 _check(stop)
                 why = "" if L.ready(list(campaign.peers), after=max(_iteration_review_seq(L), (s.get("grant") or {}).get("ready_after") or 0)) else " because the allowance ran out before every peer declared ready"
@@ -269,9 +274,11 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
             elif s["stage"] == "verify":
                 _check(stop)
                 # static material first, the instruction last: the head is shared with every other judge call
-                task = "## your task\n\n" + _prompt(campaign, "verify", Q_INPUT=f"inputs/{inp['Q']}", P_INPUT=f"inputs/{inp['P']}", NOTE=note.name)
+                task = "## your task\n\n" + _prompt(campaign, "verify-ledger" if direct else "verify",
+                                                      Q_INPUT=f"inputs/{inp['Q']}", P_INPUT=f"inputs/{inp['P']}", NOTE=note.name)
                 task += "\n\n" + evidence_pointer(campaign) + " Do not modify any file.\n"
-                p = context.build(campaign, "verify", judge_sections(d, inp, note.name) + [Section("", text=task, keep=True)],
+                judged = thread_sections(d, inp) if direct else judge_sections(d, inp, note.name)
+                p = context.build(campaign, "verify", judged + [Section("", text=task, keep=True)],
                                   tools=True, cwd=d, unit=pair_id)
                 # a paid reply to this very prompt, kept before its repair turn, is reused after a stop
                 pending, prompt_sha = d / "verify-pending.json", hashlib.sha256(p.encode()).hexdigest()
@@ -293,7 +300,9 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
                          failure=r["failure"]); return "BLOCKED"
                 dec = v["decision"]
                 hist = json.loads(verdicts.read_text()) if verdicts.exists() else []
-                hist.append({"round": s["round"], "at": _now(), "note_sha256": hashlib.sha256(note.read_bytes()).hexdigest(), **v})
+                what = ({"ledger_sha256": hashlib.sha256((d / "ledger.jsonl").read_bytes()).hexdigest()} if direct
+                        else {"note_sha256": hashlib.sha256(note.read_bytes()).hexdigest()})   # exactly what was judged
+                hist.append({"round": s["round"], "at": _now(), **what, **v})
                 verdicts.write_text(json.dumps(hist, indent=1))
                 write_meta(campaign, pair_id, d)                     # the state on the note follows the verdicts
                 repairs = s.get("repairs", 0)
@@ -303,7 +312,10 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
                     write_meta(campaign, pair_id, d); return final
                 if dec == "REVISE" and repairs < campaign.raw.get("repairs", 1):
                     L.add("verifier", "review", f"REVISE: {v.get('reason')} Corrections: {v.get('action')}")
-                    _set(campaign, pair_id, stage="consolidate", repairs=repairs + 1, repair=v, reason=v.get("reason"))
+                    if direct:                       # the peer corrects its ledger: same round, one repair used
+                        _set(campaign, pair_id, stage="peers", repairs=repairs + 1, reason=v.get("reason"))
+                    else:
+                        _set(campaign, pair_id, stage="consolidate", repairs=repairs + 1, repair=v, reason=v.get("reason"))
                 elif dec == "ITERATE" and s["round"] < campaign.rounds:
                     L.add("verifier", "review", f"ITERATE: {v.get('reason')} Action: {v.get('action')}")
                     _set(campaign, pair_id, stage="peers", round=s["round"] + 1, reason=v.get("reason"))

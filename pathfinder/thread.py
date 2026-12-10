@@ -128,6 +128,38 @@ def _stage_attempts(campaign):
     return attempts
 
 
+def consolidates(campaign) -> bool:
+    """Whether a classic thread writes a research account between the peers and the verifier. With
+    "consolidate": false (one peer only) it does not: the verifier judges the ledger, its REVISE and ITERATE
+    both return to the peer, and the editor writes the note from the ledger."""
+    return (campaign.raw or {}).get("consolidate", True) is not False
+
+
+def validate_consolidate(raw: dict) -> None:
+    """A "consolidate" setting the engine cannot serve fails when the campaign loads."""
+    if "consolidate" not in raw:
+        return
+    if not isinstance(raw["consolidate"], bool):
+        raise ValueError(f"consolidate must be true or false, got {raw['consolidate']!r}")
+    if raw["consolidate"]:
+        return
+    if len(raw.get("peers") or ("ada", "emmy")) != 1:
+        raise ValueError("\"consolidate\": false needs exactly one peer: with several, the account is where their "
+                         "work is merged")
+    if raw.get("research_scheme") or raw.get("research_bundles"):
+        raise ValueError("\"consolidate\": false is a setting of the classic scheme (research_scheme absent)")
+    if raw.get("novelty_stage"):
+        raise ValueError("\"consolidate\": false cannot be used with the novelty stage, which checks the account")
+    if raw.get("edit_scheme") == "pce":
+        raise ValueError("\"consolidate\": false cannot be used with edit_scheme \"pce\", which starts from the account")
+
+
+def require_account(campaign, what: str) -> None:
+    if not consolidates(campaign):
+        raise ValueError(f"{what} is refused: with \"consolidate\": false the thread has no research account, "
+                         "which this step reads")
+
+
 def judge_sections(d, inp, note_name: str) -> list[Section]:
     """The thread sections plus the note, for the verifier and the paper reviewer."""
     return thread_sections(d, inp) + [Section(note_name, path=d / note_name)]

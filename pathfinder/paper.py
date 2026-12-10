@@ -220,6 +220,8 @@ def _arxiv_titles(ids: list[str]) -> dict:
 
 def run(campaign, pair_id: str, stop=lambda: False) -> str:
     """Author and reviewer rounds; a call the engine refuses ends the stage as stopped, resumable."""
+    from .thread import require_account
+    require_account(campaign, "the paper stage")
     if research.status(campaign, pair_id).get("status") != "DRAFT":
         raise SystemExit(f"{pair_id} is not DRAFT")
     try:

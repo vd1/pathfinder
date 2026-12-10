@@ -326,6 +326,22 @@ your own campaign directory and edit the models and the budget.
   holding a seat of the `account`), so raise `seats` for a large scan.
 - `rounds`: cap on verifier ITERATE loops per thread.
 - `repairs`: cap on REVISE repair passes per thread (default 1).
+- `consolidate`: `false` drops the consolidation stage, for a campaign with
+  exactly one peer on the classic scheme. With one peer there is nothing to
+  merge, and the account only restates the ledger. The thread is then:
+  - the peer works on the ledger;
+  - the verifier reads Q, P and the ledger and decides DRAFT, REVISE, ITERATE
+    or PAUSE, under the same contract and with the same terminal statuses;
+  - a REVISE (counted against `repairs`) or an ITERATE (counted against
+    `rounds`) is added to the ledger and the peer takes another turn;
+  - the editor writes the note from the ledger and the verdicts.
+
+  No `<pair>.tex` account is written, and each verdict records
+  `ledger_sha256` in place of `note_sha256`. The verifier and the editor use
+  the prompts `verify-ledger` and `editor-ledger`; a campaign's overlays for
+  `verify` and `editor` do not apply to them, so overlay the new names. Stage
+  names, routes and budgets stay `verify` and `edit`. The novelty stage, PCE
+  editing, the paper stage and `reopen` read the account and are refused.
 - `paper_rounds`: cap on author and review rounds in the paper stage.
 - `allowances`: `peer_seconds` (the round's clock time for the peers), `peer_calls`
   (per peer per round), `consolidate_seconds`, `verify_seconds`,
