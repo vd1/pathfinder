@@ -157,3 +157,25 @@ def test_with_consolidation_the_classic_thread_is_unchanged(tmp_path):
     assert research.run_thread(c, PAIR) == "DRAFT" and _stages(c) == ["peer", "consolidate", "verify"]
     (verdict,) = json.loads((c.thread_dir(PAIR) / f"{PAIR}.verdict.json").read_text())
     assert "note_sha256" in verdict and "ledger_sha256" not in verdict
+
+
+@pytest.mark.parametrize("present, missing", [
+    ("verify.append.md", "verify-ledger"), ("verify.md", "verify-ledger"),
+    ("editor.append.md", "editor-ledger"), ("editor.md", "editor-ledger"),
+])
+def test_an_overlay_the_setting_would_skip_is_refused_when_the_campaign_loads(tmp_path, present, missing):
+    """statarb, 10 December 2026: its verify and editor overlays would have been skipped without a word."""
+    (tmp_path / "prompts").mkdir(parents=True)
+    (tmp_path / "prompts" / present).write_text("DEPLOYMENT RULE\n")
+    with pytest.raises(ValueError, match=f"prompts/{present}.*prompts/{missing}"):
+        _campaign(tmp_path)
+    (tmp_path / "prompts" / f"{missing}.append.md").write_text("DEPLOYMENT RULE\n")
+    _campaign(tmp_path)                                           # either form under the new name settles it
+    make(tmp_path / "classic", consolidate=True)
+
+
+def test_a_full_prompt_under_the_new_name_also_settles_it(tmp_path):
+    (tmp_path / "prompts").mkdir(parents=True)
+    (tmp_path / "prompts" / "editor.append.md").write_text("DEPLOYMENT RULE\n")
+    (tmp_path / "prompts" / "editor-ledger.md").write_text("The deployment's own editor prompt.\n")
+    _campaign(tmp_path)

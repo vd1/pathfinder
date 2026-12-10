@@ -339,7 +339,10 @@ your own campaign directory and edit the models and the budget.
   No `<pair>.tex` account is written, and each verdict records
   `ledger_sha256` in place of `note_sha256`. The verifier and the editor use
   the prompts `verify-ledger` and `editor-ledger`; a campaign's overlays for
-  `verify` and `editor` do not apply to them, so overlay the new names. Stage
+  `verify` and `editor` do not apply to them. A campaign that has one and
+  nothing under the new name is refused when it loads: add
+  `prompts/verify-ledger.md` (your own prompt) or
+  `prompts/verify-ledger.append.md`, and likewise for the editor. Stage
   names, routes and budgets stay `verify` and `edit`. The novelty stage, PCE
   editing, the paper stage and `reopen` read the account and are refused.
 - `paper_rounds`: cap on author and review rounds in the paper stage.

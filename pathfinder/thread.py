@@ -135,7 +135,7 @@ def consolidates(campaign) -> bool:
     return (campaign.raw or {}).get("consolidate", True) is not False
 
 
-def validate_consolidate(raw: dict) -> None:
+def validate_consolidate(raw: dict, root=None) -> None:
     """A "consolidate" setting the engine cannot serve fails when the campaign loads."""
     if "consolidate" not in raw:
         return
@@ -152,6 +152,13 @@ def validate_consolidate(raw: dict) -> None:
         raise ValueError("\"consolidate\": false cannot be used with the novelty stage, which checks the account")
     if raw.get("edit_scheme") == "pce":
         raise ValueError("\"consolidate\": false cannot be used with edit_scheme \"pce\", which starts from the account")
+    prompts = Path(root) / "prompts" if root is not None else None
+    for role in ("verify", "editor") if prompts is not None and prompts.is_dir() else ():
+        mine = [n for n in (f"{role}.md", f"{role}.append.md") if (prompts / n).is_file()]
+        if mine and not any((prompts / n).is_file() for n in (f"{role}-ledger.md", f"{role}-ledger.append.md")):
+            # written for a thread with an account, it would be skipped without a word
+            raise ValueError(f"\"consolidate\": false uses the prompt {role}-ledger, so prompts/{mine[0]} would not "
+                             f"apply: add prompts/{role}-ledger.md (your own prompt) or prompts/{role}-ledger.append.md")
 
 
 def require_account(campaign, what: str) -> None:

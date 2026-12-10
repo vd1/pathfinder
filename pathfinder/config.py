@@ -64,7 +64,7 @@ def load(root: Path) -> Campaign:
     scan.validate_contract(raw)                      # a malformed scan_contract fails here, not at the first scan
     scan.validate_settings(raw)
     from . import thread
-    thread.validate_consolidate(raw)
+    thread.validate_consolidate(raw, root)
     if "same_corpus" in raw and not isinstance(raw["same_corpus"], bool):
         raise ValueError(f"same_corpus must be true or false, got {raw['same_corpus']!r}")
     from . import actionability
