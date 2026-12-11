@@ -230,7 +230,7 @@ def ensure(campaign, request, result: dict, name, check=None, salvage=None) -> t
     events.emit(campaign, "contract_repair", unit=request.thread, stage=request.stage, actor=request.actor,
                 contract=_label(name), errors=first.errors[:5])
     repair = replace(request, identity=request.identity + ":contract-repair", tools=False, search=False, reads=False,
-                     schema=schema_of(name),
+                     schema=schema_of(name), system=None,
                      prompt=_repair_prompt(name, result.get("text") or "", first.errors))
     contract_failure = failures.Failure("contract", *failures.SCOPES["contract"]).record()
     try:

@@ -80,12 +80,21 @@ ENTRY_RULE = ("Take this as given: it reports what was found on this pair after 
               "follow it, at whatever length it takes, rather than constructing a connexion from the papers alone.")
 
 
+def shared_text(pctx: dict) -> str:
+    """The part of the state of play that every pair reads."""
+    return f"# State of play (revision {pctx['revision']})\n\n{pctx['text']}".rstrip()
+
+
+def entry_text(pctx: dict) -> str:
+    """The pair's own entry as the judge reads it, or nothing."""
+    if not pctx.get("entry"):
+        return ""
+    return f"## What is known about this pair ({pctx['pair_id']})\n\n{pctx['entry'].rstrip()}\n\n{ENTRY_RULE}"
+
+
 def state_text(pctx: dict) -> str:
     """The state of play as the judge reads it: the shared text, then the pair's own entry."""
-    out = f"# State of play (revision {pctx['revision']})\n\n{pctx['text']}".rstrip()
-    if pctx.get("entry"):
-        out += f"\n\n## What is known about this pair ({pctx['pair_id']})\n\n{pctx['entry'].rstrip()}\n\n{ENTRY_RULE}"
-    return out
+    return "\n\n".join(part for part in (shared_text(pctx), entry_text(pctx)) if part)
 
 
 MODES = ("pair", "row")
@@ -124,6 +133,11 @@ def validate_settings(raw: dict) -> None:
             raise ValueError("scan.search applies to a scan by pair: a row judge has no web search")
         if spec["search"] and "restricted_collection" in raw:
             raise ValueError("scan.search cannot be used with a restricted collection, whose calls never search")
+    if "shared_head" in spec:
+        if not isinstance(spec["shared_head"], bool):
+            raise ValueError(f"scan.shared_head must be true or false, got {spec['shared_head']!r}")
+        if spec["shared_head"] and spec.get("mode", "pair") != "pair":
+            raise ValueError("scan.shared_head applies to a scan by pair: a row is one call already")
     name = spec.get("edges")
     if name is not None:
         from pathlib import Path
@@ -250,26 +264,58 @@ def _check(campaign, ctx):
     return lambda value: hook(campaign, value, ctx)
 
 
-def render(campaign, q: dict, p: dict, ctx: dict | None = None) -> str:
+def _fill(campaign, q, p, bodies, state, template, **over):
+    from . import resources
+    text = resources.prompt(campaign, "scan", **{"Q_TITLE": q["title"], "Q_BODY": bodies["Q"], "P_TITLE": p["title"],
+                                                  "P_BODY": bodies["P"], "SCAN_CONTEXT": state, **over})
+    return text if not state or "{{SCAN_CONTEXT}}" in template else text.rstrip("\n") + "\n\n" + state + "\n"
+
+
+def _fitted(campaign, q: dict, p: dict, ctx: dict | None):
+    """The single prompt, and the two bodies as it carries them (digested when the whole exceeds the budget)."""
     from . import resources
     from . import context
     ft = campaign.scan_fulltext
     bodies = {"Q": corpus.body(campaign, q, ft in ("q", "both")), "P": corpus.body(campaign, p, ft in ("p", "both"))}
     template = resources.prompt_template(campaign, "scan")
     state = state_text(ctx) if ctx else ""
-    def fill(b):
-        text = resources.prompt(campaign, "scan", Q_TITLE=q["title"], Q_BODY=b["Q"], P_TITLE=p["title"],
-                                P_BODY=b["P"], SCAN_CONTEXT=state)
-        return text if not ctx or "{{SCAN_CONTEXT}}" in template else text.rstrip("\n") + "\n\n" + state + "\n"
-    prompt, limit = fill(bodies), context.budget(campaign, "scan")
+    prompt, limit = _fill(campaign, q, p, bodies, state, template), context.budget(campaign, "scan")
     if len(prompt) > limit:                       # the judge has no tools: each body gets an equal share of what is left
         share = max((limit - (len(prompt) - len(bodies["Q"]) - len(bodies["P"]))) // 2, 0)
-        prompt = fill({side: context.digest_text(side, text, share) if len(text) > share else text
-                       for side, text in bodies.items()})
+        bodies = {side: context.digest_text(side, text, share) if len(text) > share else text
+                  for side, text in bodies.items()}
+        prompt = _fill(campaign, q, p, bodies, state, template)
     if len(prompt) > limit:
         raise transport.PromptTooLarge(f"input too large: scan prompt is {len(prompt)} characters, budget {limit}")
-    return prompt
+    return prompt, bodies, template
 
+
+def render(campaign, q: dict, p: dict, ctx: dict | None = None) -> str:
+    return _fitted(campaign, q, p, ctx)[0]
+
+
+def shared_head(campaign) -> bool:
+    return settings(campaign).get("shared_head") is True
+
+
+ELSEWHERE = "(Given in the message that follows this text.)"
+
+
+def render_parts(campaign, q: dict, p: dict, ctx: dict | None = None) -> tuple[str, str]:
+    """The scan prompt in two parts ("scan": {"shared_head": true}): what the pairs of one Q paper share (the
+    instructions, Q, the state of play common to all pairs), and what is this pair's own (P, and the pair's
+    entry). The first goes where the provider's cache reads it whole (transport.ModelRequest.system). Each body
+    is as the single prompt would carry it, and the two parts together stay within the scan's budget."""
+    from . import context
+    _, bodies, template = _fitted(campaign, q, p, ctx)
+    system = _fill(campaign, q, p, bodies, shared_text(ctx) if ctx else "", template, P_TITLE=ELSEWHERE, P_BODY=ELSEWHERE)
+    message = f"## P\n\nTitle: {p['title']}\n\n{bodies['P']}".rstrip() + "\n"
+    if ctx and entry_text(ctx):
+        message += "\n" + entry_text(ctx) + "\n"
+    size, limit = len(system) + len(message), context.budget(campaign, "scan")
+    if size > limit:
+        raise transport.PromptTooLarge(f"input too large: scan prompt is {size} characters, budget {limit}")
+    return system, message
 
 def rows(campaign) -> list[dict]:
     """Every scan row, in the order written."""
@@ -435,18 +481,20 @@ def _score(campaign, todo, ctx, stop, note: str | None = None, noted=frozenset()
             row.update(search=True, tool_calls=0)     # how the row was judged, and how many tool uses it reported
         if bare:
             row["scores"] = False                     # judged without the two scores: no error is a judgement
-        prompt = render(campaign, q, p, pctx)
+        system, prompt = render_parts(campaign, q, p, pctx) if shared_head(campaign) else (None, render(campaign, q, p, pctx))
+        if system is not None:
+            row["shared_head"] = True                 # judged with its task as system text: say so on the row
         if note is not None and pid in noted:
             from . import context
             prompt = prompt.rstrip("\n") + "\n\n" + note.strip() + "\n"
-            if len(prompt) > context.budget(campaign, "scan"):
+            if len(prompt) + len(system or "") > context.budget(campaign, "scan"):
                 raise transport.PromptTooLarge(f"input too large: with the retry note the scan prompt is "
-                                               f"{len(prompt)} characters, budget {context.budget(campaign, 'scan')}")
+                                               f"{len(prompt) + len(system or '')} characters, budget {context.budget(campaign, 'scan')}")
             row["retry_note_sha256"] = note_sha
         for attempt in range(2):
             request = transport.ModelRequest(
                 identity=f"{pid}:scan:{attempt}" + (f":{pctx['sha256'][:12]}" if pctx else ""),
-                prompt=prompt, model=campaign.scan_model,
+                prompt=prompt, system=system, model=campaign.scan_model,
                 tools=web, search=web, reads=web, cwd=campaign.path("scan-work"),
                 timeout=int(settings(campaign).get("seconds", DEFAULT_SECONDS)), thread=pid,
                 stage="scan", actor="judge", schema=contract)

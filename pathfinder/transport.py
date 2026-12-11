@@ -33,6 +33,7 @@ class ModelRequest:
     cwd: Path | None = None
     reads: bool = False           # a reader: tools to read the workspace, never to change it
     schema: dict | None = None    # the reply's declared contract (pathfinder.contracts); validated by the engine
+    system: str | None = None     # what consecutive calls share, sent where the provider's cache can read it (_sent)
 
 
 class TransportFailed(Exception):
@@ -414,6 +415,9 @@ def _receipt(campaign, thread, stage, actor, model, r):
     if isinstance(row.get("raw_events"), list):   # commands and answers kept, long tool outputs shortened
         from . import gc
         row["raw_events"] = gc.compact_events(row["raw_events"])
+    system = getattr(_call, "system", None)
+    if system:                                    # sent apart from the message; prompt_chars counts both
+        row.update(system_chars=len(system), system_sha256=hashlib.sha256(system.encode()).hexdigest())
     if r.get("rates"):
         row["rates"] = r["rates"]
     if r.get("estimate"):                         # a call without a complete total (pathfinder.interrupted)
@@ -563,18 +567,47 @@ def pool_rule(campaign, request) -> str:
     return library.request_rule(campaign, request)
 
 
+def _chars(request) -> int:
+    return len(request.prompt) + len(request.system or "")
+
+
+def _sent(campaign, request: ModelRequest) -> ModelRequest:
+    """Claude takes a request's system text apart from the message (appended to its system prompt, where the
+    cache reads it whole); any other backend receives one prompt, the system text first."""
+    if not request.system or campaign.backend in ("claude", "stub"):
+        return request
+    return dataclasses.replace(request, prompt=request.system + "\n\n" + request.prompt, system=None)
+
+
+def _dispatch(campaign, request: ModelRequest, cwd, attempt):
+    """What is written to the CLI and the command that starts it. The system text goes in a file named by its
+    digest, kept with the campaign's transport evidence: one file for all the calls that share it."""
+    request = _sent(campaign, request)
+    cmd = _command(campaign, request.model, request.tools, request.search, cwd, request.reads, schema_file(campaign, request))
+    if request.system:
+        path = campaign.path(f"transport-evidence/system/{hashlib.sha256(request.system.encode()).hexdigest()}.md")
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f"{path.name}.{attempt}.tmp")
+            tmp.write_text(request.system)
+            tmp.replace(path)
+        cmd += ["--append-system-prompt-file", str(path)]
+    return request.prompt, cmd
+
+
 def execute(campaign, request: ModelRequest):
     """Refuse an oversized prompt, then admit the call, then record an active attempt before launching it,
     including abrupt-exit evidence. A refused call raises before any active-call record exists. A campaign
     route for the request's stage (pathfinder.routing) applies first, so every stage is routed alike."""
     from . import routing, collection
     campaign, request = routing.apply(campaign, request)
+    request = _sent(campaign, request)
     if collection.enabled(campaign):
         collection.check_request(campaign, request)
         request = dataclasses.replace(request, search=False)
     request = dataclasses.replace(request, prompt=pool_rule(campaign, request) + request.prompt)
     request = _json_only(campaign, request)
-    limit, size = max_prompt_chars(campaign), len(request.prompt)
+    limit, size = max_prompt_chars(campaign), _chars(request)
     if size > limit:
         error = f"input too large: {size} characters exceed {limit}; no model call started"
         _receipt(campaign, request.thread, request.stage, request.actor, request.model, {
@@ -650,6 +683,7 @@ JSON_ONLY_MARK = "(JSON only.)"
 def execute_routed(campaign, request: ModelRequest):
     """One call on an already routed campaign: admission, then the attempt (the refusal fallback's second try)."""
     from . import collection
+    request = _sent(campaign, request)
     if collection.enabled(campaign):
         collection.check_request(campaign, request)
         request = dataclasses.replace(request, search=False)
@@ -661,7 +695,7 @@ def execute_routed(campaign, request: ModelRequest):
 def _attempt(campaign, request: ModelRequest):
     from . import health
     attempt = uuid.uuid4().hex
-    _call.id = attempt
+    _call.id, _call.system = attempt, request.system
     path = campaign.path(f"active-calls/{attempt}.json")
     started = time.time()
     activity = {"attempt_id": attempt, "run_id": getattr(campaign, "run_id", None),
@@ -673,7 +707,7 @@ def _attempt(campaign, request: ModelRequest):
     health.write(path, activity)
     from . import events
     events.emit(campaign, "call_started", unit=request.thread, stage=request.stage, actor=request.actor,
-                attempt_id=attempt, prompt_chars=len(request.prompt))
+                attempt_id=attempt, prompt_chars=_chars(request))
     try:
         result = _execute(campaign, request, path, activity)
     except BaseException as error:
@@ -683,7 +717,7 @@ def _attempt(campaign, request: ModelRequest):
         path.unlink(missing_ok=True)
         return result
     finally:
-        _call.id = None                              # a later receipt on this thread is another call
+        _call.id = _call.system = None               # a later receipt on this thread is another call
 
 
 def _execute(campaign, request: ModelRequest, activity_path, activity):
@@ -694,7 +728,7 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
     @planks("When Pathfinder executes one stage attempt")
     @planks("When Pathfinder verifies execution routing")
     """
-    prompt, model, tools, search = request.prompt, request.model, request.tools, request.search
+    model, tools, search = request.model, request.tools, request.search
     timeout, thread, stage, actor = request.timeout, request.thread, request.stage, request.actor
     cwd = request.cwd or campaign.path(f"{stage}-work")
     cwd = Path(cwd); cwd.mkdir(parents=True, exist_ok=True)
@@ -706,15 +740,20 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
     from . import extensions
     dispatcher = extensions.load(campaign, "transport")
     if dispatcher is not None:                      # a deployment's own dispatcher, inside admission and receipts
+        if request.system:                          # it receives one prompt, as before
+            request = dataclasses.replace(request, prompt=request.system + "\n\n" + request.prompt, system=None)
+            _call.system = None
         return _extension_call(campaign, request, dispatcher)
     started = time.time()
+    prompt, command = _dispatch(campaign, request, cwd, getattr(_call, "id", None) or uuid.uuid4().hex)
+    chars = _chars(request)
     try:
-        proc = subprocess.Popen(_command(campaign, model, tools, search, cwd, request.reads, schema_file(campaign, request)), cwd=cwd, env=_env(campaign, cwd),
+        proc = subprocess.Popen(command, cwd=cwd, env=_env(campaign, cwd),
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, start_new_session=True)
     except OSError as e:
         return _failed(campaign, thread, stage, actor, model, started, "launch failed", f"launch failed: {e}",
-                       prompt_chars=len(prompt))
+                       prompt_chars=chars)
     from . import health
     from . import provider_evidence
     journal = None
@@ -774,7 +813,7 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
         proc.stdin.write(prompt); proc.stdin.close()
     except BrokenPipeError:
         pass
-    grace = SESSION_GRACE + len(prompt) // 5000
+    grace = SESSION_GRACE + chars // 5000
     deadline = time.monotonic() + grace
     while not session_seen.wait(min(0.1, max(0, deadline - time.monotonic()))):
         if proc.poll() is not None:
@@ -783,11 +822,11 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
             parsed_error = _parse(campaign, model, lines)[4]
             error = parsed_error or journal.stderr_tail.strip()[-500:] or f"exit {proc.returncode} before session"
             return _failed(campaign, thread, stage, actor, model, started, "launch failed", error,
-                           prompt_chars=len(prompt), evidence=evidence)
+                           prompt_chars=chars, evidence=evidence)
         if time.monotonic() >= deadline:
             _kill(proc)
             return _failed(campaign, thread, stage, actor, model, started, "no session", "no session",
-                           prompt_chars=len(prompt), evidence=finish_evidence())
+                           prompt_chars=chars, evidence=finish_evidence())
     error, final_at, ended = None, None, False
     while True:                                   # Claude ends at its result; Codex retains exit grace
         try:
@@ -829,7 +868,7 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
           "outcome": "timeout" if error else "error" if err else "completed", "error": error or err,
           "transport_failed": bool(error or err), "exit_status": proc.returncode, "ended_after_final_event": ended,
           "terminal_event": lines[-1].rstrip("\n") if lines else None,
-          "prompt_chars": len(prompt), "tool_calls": _tool_calls(lines),
+          "prompt_chars": chars, "tool_calls": _tool_calls(lines),
           **dict(zip(("tool_errors", "tool_error_samples"), _tool_errors(lines))),
           "source_limits": _source_limits(lines) or None,
           "raw_events": [line.rstrip("\n") for line in lines], **evidence}

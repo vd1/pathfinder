@@ -204,6 +204,32 @@ gets the plain prompt. The row records the note's digest as
 `retry_note_sha256`, and the text is kept in `scan-notes/<digest>.md`. The
 note counts against the scan's prompt budget.
 
+**What the pairs of one paper share.** `"scan": {"shared_head": true}` sends
+the scan prompt in two parts. The provider's cache reads a prefix only up to
+the end of the system prompt or the end of the whole message, so pairs whose
+single prompts begin alike share nothing. With the setting, what the pairs of
+one Q paper share is appended to the system prompt, and only the rest is the
+message. Off by default.
+
+- In the system text: the instructions (the engine's prompt or the
+  campaign's, with its appended text), the Q paper, and the part of the
+  state of play common to all pairs. Where the template names the P paper
+  it says that P comes in the message.
+- In the message: the P paper, the pair's own entry of the state of play,
+  and a retry note.
+- The first scan of a Q paper writes the system text to the cache and the
+  following ones read it. A change of Q paper writes it again, state of play
+  included. Calls that start together do not share, so with several seats
+  the first calls of a paper each write.
+- The judge reads its task as system text, which may move scores. Each row
+  carries `"shared_head": true`, so rows judged either way can be told
+  apart; compare some pairs both ways before relying on it.
+- The receipt carries `system_chars` and `system_sha256`; `prompt_chars`
+  counts both parts, and the text is kept once in
+  `transport-evidence/system/<digest>.md`.
+- Only the Claude backend has the separate slot. Any other backend receives
+  one prompt, the system text first. The setting is refused by row.
+
 **A judge that searches the web.** `"scan": {"search": true}` makes the
 by-pair judge a reader with web search: it may read files and search, and
 has no tool to write or to run a command that changes anything. Under Claude
