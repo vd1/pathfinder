@@ -620,6 +620,21 @@ without `--accept-change "reason"`, and the stage's receipts name the run.
 `build/build.json` holds the status: `running`, `accepted`, `paused`,
 `blocked` or `stopped`. `ITERATE` with no round left pauses the stage;
 `pathfinder build UNIT --grant N --reason "..."` adds rounds.
+`pathfinder build UNIT --reopen --rounds N --reason "..."` (or
+`--reason-file FILE`) is a different command, for a correction that comes
+from outside the stage after it finished, such as a deployment's own
+acceptance test refusing an accepted product for a fault the builder can
+fix. It applies to an accepted stage and to one the verifier paused; a pause
+on exhausted rounds is a grant's case, and a final check result or a blocked
+stage is not reopened. The acceptance is withdrawn, the builder gets the
+reason as its task for N rounds, the verifier reads it with the rounds so
+far, the brief is kept, and the check and the verdict run as in any round.
+The stage's history keeps the reason and the digest of the product that had
+been accepted, and a `build_reopened` event is written. The command only
+changes the state; `pathfinder build UNIT` or the runner then runs the
+stage. A grant sets no verdict aside; a reopening does, so whatever a
+deployment did with the accepted product is its own to hold or undo, and a
+deployment that reopens from its own reviewer bounds that loop itself.
 `pathfinder build UNIT` resumes a stopped stage or retries a blocked one at
 the step it reached, and the runner takes a stopped one up again by itself.
 The stage cannot change the research status, the note, the edit record, the

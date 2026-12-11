@@ -200,6 +200,42 @@ def grant(campaign, unit: str, more: int, reason: str) -> dict:
                 grant=int(s.get("grant") or 0) + int(more), reason=f"granted {int(more)} more round(s)", history=history)
 
 
+OUTSIDE = "A review outside this stage, made after {when}, asks for this correction"
+
+
+def reopen(campaign, unit: str, more: int, reason: str) -> dict:
+    """A correction from outside to a finished stage (statarb, 11 December 2026: its own reviewer refused an
+    accepted rule for a fault the builder could fix, and the paper ended). An acceptance, or the verifier's
+    pause, is withdrawn; the builder gets the reason as its task for `more` rounds, the verifier reads it in the
+    history, the brief is kept, and the check and the verdict run as in any round. It only changes the state.
+    A pause on exhausted rounds is a grant's case; a final check result and a blocked stage are not reopened."""
+    from .thread import _now
+    s = status(campaign, unit)
+    state, why = s.get("status"), str(s.get("reason") or "")
+    if state == "paused" and why.startswith("rounds exhausted"):
+        raise ValueError(f"{unit}: this build stage is paused on exhausted rounds; --grant adds rounds to it")
+    if state == "paused" and why.startswith("final check result"):
+        raise ValueError(f"{unit}: this build stage ended on a final check result, which stands ({why})")
+    if state not in DONE:
+        raise ValueError(f"{unit}: a reopening is for an accepted build stage or one its verifier paused; this one "
+                         f"is {state}" + (f" ({why})" if why else ""))
+    if int(more) < 1:
+        raise ValueError("a reopening gives at least one round")
+    if not str(reason or "").strip():
+        raise ValueError("a reopening needs its reason: the correction to make")
+    reason = reason.strip()
+    history = list(s.get("history") or []) + [{
+        "at": _now(), "kind": "reopen", "rounds": int(more), "reason": reason, "after_round": s["round"],
+        "from_status": state, "from_reason": s.get("reason"), "product_sha256": s.get("product_sha256")}]
+    when = "the product was accepted" if state == "accepted" else "the reviewer paused the stage"
+    events.emit(campaign, "build_reopened", unit=unit, after_round=s["round"], rounds=int(more), from_status=state,
+                product_sha256=s.get("product_sha256"))
+    return _set(campaign, unit, status="stopped", step="propose", round=s["round"] + 1, checked_sha256=None,
+                product_sha256=None, action=OUTSIDE.format(when=when) + ":\n" + reason,
+                grant=s["round"] + int(more) - rounds(campaign),     # the rounds of the correction, no unused earlier ones
+                reason=f"reopened for {int(more)} round(s) on a correction from outside the stage", history=history)
+
+
 def _guarded(campaign, unit: str, frozen_brief: bool) -> dict:
     d = campaign.thread_dir(unit)
     names = ["status.json", "edited/edit.json", "edited/note.tex", "build/build.json", "build/checks.jsonl",
@@ -258,6 +294,11 @@ def _history(campaign, unit: str) -> str:
             if verdict.get("action"):
                 lines.append(f"Asked for: {verdict['action']}")
         out.append("\n".join(lines))
+    for entry in status(campaign, unit).get("history") or []:        # kept at the end, so a shortened history shows them
+        if entry.get("kind") == "reopen":
+            when = "the product was accepted" if entry.get("from_status") == "accepted" else "the reviewer paused the stage"
+            out.append(f"### correction from outside, after round {entry['after_round']}\n"
+                       + OUTSIDE.format(when=when) + f":\n{entry['reason']}")
     return "\n\n".join(out) or "None: this is the first round."
 
 

@@ -112,7 +112,11 @@ def main(argv=None):
     bd = sub.add_parser("build", help="run or resume a unit's build stage (a blocked one included), or grant it further rounds")
     bd.add_argument("pair")
     bd.add_argument("--grant", type=int, metavar="ROUNDS", help="add rounds to a stage paused on exhausted rounds")
-    bd.add_argument("--reason", help="why the operator grants them, kept in the stage's record")
+    bd.add_argument("--reason", help="why the operator grants them, or the correction a reopening asks for; kept in the stage's record")
+    bd.add_argument("--reopen", action="store_true", help="withdraw an acceptance or a verifier's pause for a correction "
+                    "from outside the stage (with --rounds and a reason); changes the state only")
+    bd.add_argument("--rounds", type=int, metavar="N", help="with --reopen: the rounds given to the correction")
+    bd.add_argument("--reason-file", metavar="FILE", help="with --reopen: the correction, read from a file")
     xp = sub.add_parser("export", help="write a self-contained snapshot of the monitor page and every thread's documents")
     xp.add_argument("dir"); xp.add_argument("--with-sources", action="store_true", help="include the copied arXiv sources under inputs/")
     xp.add_argument("--zip", action="store_true", help="also zip the directory")
@@ -423,6 +427,28 @@ def _dispatch(ns, c):
                 print(f"{pid}: transport failure; run again later")
     elif ns.cmd == "build":
         from . import build
+        if ns.reopen:
+            if ns.grant is not None:
+                raise SystemExit("--reopen and --grant are two commands: a grant adds rounds to a stage that ran out "
+                                 "of them, a reopening withdraws a verdict")
+            if ns.rounds is None:
+                raise SystemExit("--reopen needs --rounds N")
+            if bool(ns.reason) == bool(ns.reason_file):
+                raise SystemExit("--reopen needs one of --reason TEXT and --reason-file FILE")
+            reason = ns.reason
+            if ns.reason_file:
+                try:
+                    reason = Path(ns.reason_file).read_text()
+                except (OSError, UnicodeDecodeError) as error:
+                    raise SystemExit(f"--reason-file {ns.reason_file} cannot be read: {error}")
+            try:
+                s = build.reopen(c, ns.pair, ns.rounds, reason or "")
+            except ValueError as error:
+                raise SystemExit(str(error))
+            print(f"{ns.pair}: reopened at round {s['round']}; `pathfinder build {ns.pair}` runs it")
+            return
+        if ns.rounds is not None or ns.reason_file:
+            raise SystemExit("--rounds and --reason-file go with --reopen")
         if ns.grant is not None:
             try:
                 build.grant(c, ns.pair, ns.grant, ns.reason or "")
