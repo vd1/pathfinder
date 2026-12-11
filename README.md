@@ -311,7 +311,11 @@ with no path leaving the campaign directory: copy it to `campaign.json` in
 your own campaign directory and edit the models and the budget.
 
 - `backend`: `claude` or `codex`. Per-stage `routes` can send any stage to the other, and `refusal_fallback` retries a
-  call a provider's safety filter refused (see below).
+  call a provider's safety filter refused (see below). Calls on either backend run without the operator's own
+  configuration of the CLI, and keep its login: Codex with `--ignore-user-config`, Claude with `--safe-mode
+  --strict-mcp-config --disable-slash-commands` (no user hooks, plugins, skills, memory, instruction files or MCP
+  servers). A campaign's agent then reads only what the campaign wrote, and calls from different workspaces share
+  the cached head of their prompt. `"claude": {"user_config": true}` restores the user's configuration on Claude.
 - `model`: model for peers, consolidation and verification.
 - `scan_model`: model for the scan; defaults to `model`.
 - `peer_search`: whether peers may use web search.

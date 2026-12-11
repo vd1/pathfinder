@@ -10,6 +10,8 @@ from pathlib import Path
 
 SESSION_GRACE = 60
 SCRUB = ("API_KEY", "OPENAI_", "ANTHROPIC_API", "ELM_")
+# Without the user's hooks, plugins, skills, memory, instruction files and MCP servers; the login is kept (--bare would drop it).
+CLAUDE_ISOLATED = ["--safe-mode", "--strict-mcp-config", "--disable-slash-commands"]
 CLAUDE_TOOLS = "Read,Write,Edit,Bash,Glob,Grep"
 
 
@@ -171,6 +173,8 @@ def _command(campaign, model, tools, search, cwd, reads=False, schema_path=None)
     if campaign.backend == "claude":
         cmd = shlex.split(os.environ.get("PATHFINDER_CLAUDE", "claude"))
         cmd += ["-p", "--model", model, "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
+        if not ((campaign.raw or {}).get("claude") or {}).get("user_config"):
+            cmd += CLAUDE_ISOLATED                # the campaign's agent, not the operator's interactive one (statarb OBS-09)
         if tools and reads:
             cmd += ["--tools", "Read,Glob,Grep" + (",WebSearch,WebFetch" if search else ""), "--dangerously-skip-permissions"]
         elif tools:
