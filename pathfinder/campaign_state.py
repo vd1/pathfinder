@@ -176,7 +176,8 @@ def scan_document(campaign) -> dict:
     ctx = _context(campaign)
     sl = _json(campaign.path("shortlist.json")) or {}
     return {"version": _version(campaign), "columns": columns, "rows": out, "history": history,
-            "context": ctx and {"revision": ctx["revision"], "pair_entries": len(ctx["pairs"])},
+            "context": ctx and {"revision": ctx["revision"], "pair_entries": len(ctx["pairs"]),
+                                "paper_entries": len(ctx.get("papers") or {})},
             "weights": weighed and {k: weighed[k] for k in ("path", "revision", "sha256")},
             "papers": {"Q": papers("Q", Q), "P": papers("P", P)},
             "same_corpus": (campaign.raw or {}).get("same_corpus") is True,

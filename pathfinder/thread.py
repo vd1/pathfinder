@@ -92,9 +92,15 @@ def prepare(campaign, pair_id: str) -> Path:
     from . import scan
     row = _scan_row(campaign, pair_id)
     known = scan.archived(campaign, row.get("context_sha256"))
-    if known and known.get("entry"):                  # what the scan's context said of this pair, frozen here
-        (d / "inputs" / PAIR_CONTEXT).write_text(
-            f"# What is known about this pair ({pair_id}, revision {known['revision']})\n\n{known['entry'].rstrip()}\n")
+    if known and (known.get("entry") or known.get("paper_entry")):   # what the scan's context said, frozen here
+        parts = []
+        if known.get("paper_entry"):
+            parts.append(f"# What is known about the Q paper ({known['paper_id']}, revision {known['revision']})\n\n"
+                         f"{known['paper_entry'].rstrip()}\n")
+        if known.get("entry"):
+            parts.append(f"# What is known about this pair ({pair_id}, revision {known['revision']})\n\n"
+                         f"{known['entry'].rstrip()}\n")
+        (d / "inputs" / PAIR_CONTEXT).write_text("\n".join(parts))
     for a in campaign.peers:
         (d / a).mkdir(exist_ok=True)
     imported = campaign.raw.get("research_scheme") == "direct_eva" and campaign.raw.get("imported_research", False)

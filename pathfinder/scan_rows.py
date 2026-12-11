@@ -165,6 +165,9 @@ def _checker(campaign, shown: list[str], pair_of: dict, ctx):
 
 def run(campaign, stop=lambda: False) -> None:
     ctx = scan.context_of(campaign)
+    if ctx and ctx.get("papers"):
+        raise ValueError("scan-context.json \"papers\" entries apply to a scan by pair: a row judge reads the "
+                         "shared text only")
     seen = finished(campaign)
     todo = [c for c in chunks(campaign, ctx) if _key(c["focal"], [p for p, _ in c["partners"]]) not in seen]
     write, halted = threading.Lock(), threading.Event()

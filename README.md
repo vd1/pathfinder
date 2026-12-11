@@ -212,8 +212,8 @@ one Q paper share is appended to the system prompt, and only the rest is the
 message. Off by default.
 
 - In the system text: the instructions (the engine's prompt or the
-  campaign's, with its appended text), the Q paper, and the part of the
-  state of play common to all pairs. Where the template names the P paper
+  campaign's, with its appended text), the Q paper, the part of the state
+  of play common to all pairs, and the Q paper's own entry. Where the template names the P paper
   it says that P comes in the message.
 - In the message: the P paper, the pair's own entry of the state of play,
   and a retry note.
@@ -262,6 +262,13 @@ unchanged.
   has no such slot. Every row records the `revision` and the `context_sha256` it was scored against, and
   each context used is kept unchanged in `scan-contexts/<sha256>.json`. The context is never shortened:
   if it does not fit the scan budget with the papers' digests, the call is refused as input too large.
+- **Entries per Q paper.** `scan-context.json` may also hold `"papers": {"<paper id>": "..."}`, for what is
+  known of one Q paper whatever it is paired with (earlier readings of it, its data, its authors). The key is
+  the paper's `id` in `Q.jsonl`, and a key that names no Q paper stops the scan before any call. Every pair of
+  that paper sees the shared text, then the paper's entry, then its own entry. Under `shared_head` the
+  paper's entry is in the system text, which the paper's pairs share, and only the pair's own entry is in
+  the message. A changed entry makes that paper's pairs stale, and no others; research starts from it as
+  from a pair's entry. A scan by row refuses paper entries.
 - **Entries per pair.** `scan-context.json` may also hold `"pairs": {"Q080-P422": "..."}`, for what is known
   of one pair (nobel's literature check: a verdict, the prior work with arXiv ids, the part still open). A
   pair's scan sees the shared text, then its own entry, last in the prompt, after the papers. How to use an entry is the deployment's policy, best written in the shared

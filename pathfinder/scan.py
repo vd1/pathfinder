@@ -6,7 +6,7 @@ Optional, for conditional scans (repl, 11 October 2026):
   name and schema digest. The check, loaded like an extension, is called as check(campaign, value, context)
   and rejects a reply by raising ValueError (one repair turn, then a contract failure).
 - scan-context.json {"revision": ..., "text": ..., "pairs": {pair id: text}} is the campaign's state of play,
-  with an optional entry per pair (nobel's literature verdicts). It fills {{SCAN_CONTEXT}} in the scan prompt
+  with an optional entry per pair (nobel's literature verdicts) and per Q paper ("papers": {paper id: text}). It fills {{SCAN_CONTEXT}} in the scan prompt
   (or follows the prompt when the prompt has no such slot): the shared text, then the pair's own entry. Every
   row records the revision and the digest of exactly what its pair saw, so a new entry for one pair leaves
   the others current; each context used is kept in scan-contexts/<digest>.json, and research starts from a
@@ -36,21 +36,36 @@ def context_of(campaign) -> dict | None:
         return None
     doc = json.loads(path.read_text())
     if not (isinstance(doc, dict) and isinstance(doc.get("revision"), str) and doc["revision"]
-            and isinstance(doc.get("text"), str) and set(doc) <= {"revision", "text", "pairs"}):
+            and isinstance(doc.get("text"), str) and set(doc) <= {"revision", "text", "pairs", "papers"}):
         raise ValueError("scan-context.json must be {\"revision\": non-empty string, \"text\": string, "
-                         "\"pairs\": optional {pair id: string}}")
+                         "\"papers\": optional {Q paper id: string}, \"pairs\": optional {pair id: string}}")
     pairs = doc.get("pairs") or {}
     if not (isinstance(pairs, dict) and all(isinstance(v, str) and v.strip() for v in pairs.values())):
         raise ValueError("scan-context.json: \"pairs\" must map pair ids to non-empty strings")
-    return {"revision": doc["revision"], "text": doc["text"], "pairs": pairs}
+    papers = doc.get("papers") or {}
+    if not (isinstance(papers, dict) and all(isinstance(v, str) and v.strip() for v in papers.values())):
+        raise ValueError("scan-context.json: \"papers\" must map Q paper ids to non-empty strings")
+    return {"revision": doc["revision"], "text": doc["text"], "pairs": pairs, "papers": papers}
 
 
-def for_pair(ctx: dict | None, pair_id: str) -> dict | None:
-    """What one pair is judged against: the shared text and the pair's own entry, if it has one, with the
-    digest of exactly that. A pair without an entry has the shared digest."""
+def _require_papers(campaign, ctx: dict | None) -> None:
+    """An entry keyed by anything but a Q paper's id would never be shown: refuse it before any call."""
+    if ctx and ctx.get("papers"):
+        ids = {r["id"] for r in corpus.read(campaign.path("Q.jsonl"))}
+        unknown = sorted(set(ctx["papers"]) - ids)
+        if unknown:
+            raise ValueError("scan-context.json: \"papers\" names no Q paper of this campaign (the key is the "
+                             f"paper's id in Q.jsonl): {', '.join(unknown[:5])}")
+
+
+def for_pair(ctx: dict | None, pair_id: str, q_id: str | None = None) -> dict | None:
+    """What one pair is judged against: the shared text, the entry of its Q paper and the pair's own entry,
+    each if there is one, with the digest of exactly that. A pair with neither entry has the shared digest."""
     if ctx is None:
         return None
     body = {"revision": ctx["revision"], "text": ctx["text"]}
+    if q_id is not None and q_id in (ctx.get("papers") or {}):
+        body.update(paper_id=q_id, paper_entry=ctx["papers"][q_id])
     if pair_id in ctx["pairs"]:
         body.update(pair_id=pair_id, entry=ctx["pairs"][pair_id])
     return {**body, "sha256": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}
@@ -74,6 +89,7 @@ def archived(campaign, sha256: str | None) -> dict | None:
         return None
 
 
+PAPER_RULE = ("Take this as given as well: it holds for the Q paper in every pair it is judged in.")
 ENTRY_RULE = ("Take this as given: it reports what was found on this pair after both papers appeared, which the "
               "papers themselves cannot show. Judge the connexion and both scores against it. Where the state of "
               "play says how to state the connexion, that comes before the earlier instructions of this prompt: "
@@ -81,8 +97,12 @@ ENTRY_RULE = ("Take this as given: it reports what was found on this pair after 
 
 
 def shared_text(pctx: dict) -> str:
-    """The part of the state of play that every pair reads."""
-    return f"# State of play (revision {pctx['revision']})\n\n{pctx['text']}".rstrip()
+    """The part of the state of play that the pairs of one Q paper share: the text for all, then the paper's entry."""
+    out = f"# State of play (revision {pctx['revision']})\n\n{pctx['text']}".rstrip()
+    if pctx.get("paper_entry"):
+        out += (f"\n\n## What is known about this paper ({pctx['paper_id']})\n\n{pctx['paper_entry'].rstrip()}"
+                f"\n\n{PAPER_RULE}")
+    return out
 
 
 def entry_text(pctx: dict) -> str:
@@ -351,7 +371,7 @@ def current(campaign, all_rows=None) -> list[dict]:
     for r in latest.values():
         sha = r.get("context_sha256")
         out.append({**r, "unconditioned": sha is None,
-                    "stale": sha is not None and (ctx is None or sha != for_pair(ctx, r["pair_id"])["sha256"])})
+                    "stale": sha is not None and (ctx is None or sha != for_pair(ctx, r["pair_id"], r.get("q"))["sha256"])})
     return out
 
 
@@ -398,12 +418,13 @@ def rescan(campaign, pair_ids, stop=lambda: False):
     ctx = context_of(campaign)
     if ctx is None:
         raise ValueError("a rescan scores against the campaign's state of play: write scan-context.json first")
+    _require_papers(campaign, ctx)
     known = {pid: (q, p) for pid, q, p in pairs(campaign)}
     unknown = [pid for pid in pair_ids if pid not in known]
     if unknown:
         raise ValueError(f"not pairs of this campaign: {', '.join(unknown)}")
     fresh = {r["pair_id"] for r in rows(campaign)
-             if _scored(r) and r.get("context_sha256") == for_pair(ctx, r["pair_id"])["sha256"]}
+             if _scored(r) and r.get("context_sha256") == for_pair(ctx, r["pair_id"], r.get("q"))["sha256"]}
     _score(campaign, [(pid, *known[pid]) for pid in dict.fromkeys(pair_ids) if pid not in fresh], ctx, stop)
 
 
@@ -433,6 +454,7 @@ def run(campaign, stop=lambda: False, retry_failed: bool = False, note: str | No
         return scan_rows.run(campaign, stop)
     seen = {r["pair_id"] for r in rows(campaign) if _scored(r)} if retry_failed else done(campaign)
     ctx = context_of(campaign)
+    _require_papers(campaign, ctx)
     todo = [(pid, q, p) for pid, q, p in pairs(campaign) if pid not in seen]
     if note is None:
         return _score(campaign, todo, ctx, stop)
@@ -471,7 +493,7 @@ def _score(campaign, todo, ctx, stop, note: str | None = None, noted=frozenset()
     def one(pid, q, p):
         if halted.is_set() or stop():
             return
-        pctx = for_pair(ctx, pid)
+        pctx = for_pair(ctx, pid, q["id"])
         if pctx:
             _archive(campaign, pctx)
         check = _check(campaign, pctx)
