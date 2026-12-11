@@ -326,6 +326,20 @@ your own campaign directory and edit the models and the budget.
   holding a seat of the `account`), so raise `seats` for a large scan.
 - `rounds`: cap on verifier ITERATE loops per thread.
 - `repairs`: cap on REVISE repair passes per thread (default 1).
+- `reply_fields`: a deployment's own fields in a verifier's reply, as
+  `{"verify": {name: JSON Schema}, "build_verify": {name: JSON Schema}}`. The
+  verifier returns them in one `extra` object beside `decision`, `reason` and
+  `action`, as the scan contract's `fields` are returned; the verdict stores
+  that object, and nothing the engine does next reads it. The engine tells the
+  verifier which fields are declared and their schema; what each one means is
+  for the campaign's own prompt or overlay to say. A reply whose `extra` is
+  missing or breaks its schema gets the usual repair turn; if it is still
+  wrong, the verdict stands, `extra` is dropped, the verdict records
+  `extra_error` and a `reply_extra_dropped` event is written. `verify` is read
+  on the classic scheme only. Example: a consumer that wants each gate to
+  state an estimate of the candidate declares
+  `{"verify": {"estimate": {"type": "object", "properties": {...}}}}` and
+  reads `extra.estimate` from `<pair>.verdict.json`.
 - `consolidate`: `false` drops the consolidation stage, for a campaign with
   exactly one peer on the classic scheme. With one peer there is nothing to
   merge, and the account only restates the ledger. The thread is then:
@@ -363,7 +377,16 @@ your own campaign directory and edit the models and the budget.
 - `budget`: the campaign's budget under subscription billing, in calls and
   tokens, any of `{"calls", "input_tokens", "output_tokens"}`. Every call that
   reached a model counts, interrupted ones (timed out, cancelled) included and
-  also shown apart; a call that never reached a model does not. Admission
+  also shown apart; a call that never reached a model does not. A call
+  that ended without a total (timed out, failed, or interrupted when the
+  engine died) has empty counters, and its receipt carries an `estimate`
+  read from what the stream reported: on Claude the input, cache-write and
+  cache-read tokens summed once per message, with output unknown, since a
+  streamed message does not report its final output count; on Codex the last
+  cumulative snapshot. The estimates are summed apart, under `estimated`,
+  and enter no budget total. An estimate has a cost only when the model's
+  entry in `prices` gives `input_per_m`, `cache_write_per_m` and
+  `cached_input_per_m`. Admission
   projects the calls in flight at the mean usage so far. Receipts carry a
   `call_id` and are read once per call.
 - `tool_call_budgets`: per role (`peer`, `consolidate`, `verify`, `editor`,
@@ -750,6 +773,11 @@ the schema and a JSON-only rule, since Claude's CLI does not enforce a schema.
   pair's. It touches no thread, so it is safe while another runner holds the campaign; `--apply` and
   `--repair-only` retire them too before acting. A record with a live runner or child, or with no recorded pid,
   stays, and `pathfinder health` keeps warning about it.
+  A dead call whose journal in `transport-evidence/` shows it reached a model is not only retired: it gets a
+  receipt with outcome `interrupted`, its seconds up to the journal's last write and the estimate described
+  under `budget`. This is done by the retirement above and also, without a command, whenever a runner takes
+  the campaign, so a killed engine's calls are counted by the next run. A Codex peer is left to
+  `recover-orphan`.
 - `pathfinder reopen PAIR --grant repair|round|extend --reason TEXT [--note TEXT]` gives a finished EVA thread
   (the joint thread under the composable scheme) one more step. PAUSE-ON-REVISE takes `repair`: consolidate with
   the verifier's last corrections, then the novelty check, then verify. PAUSE-ON-ITERATE takes `round`: one more

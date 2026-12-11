@@ -412,6 +412,8 @@ def _receipt(campaign, thread, stage, actor, model, r):
         row["raw_events"] = gc.compact_events(row["raw_events"])
     if r.get("rates"):
         row["rates"] = r["rates"]
+    if r.get("estimate"):                         # a call without a complete total (pathfinder.interrupted)
+        row["estimate"] = r["estimate"]
     if getattr(campaign, "route", None):           # the route this call ran on (pathfinder.routing)
         row["route"] = campaign.route
     if rules_error:
@@ -662,7 +664,8 @@ def _attempt(campaign, request: ModelRequest):
                 "pid": os.getpid(), "thread": request.thread, "stage": request.stage,
                 "actor": request.actor, "started_at": started,
                 "deadline_at": started + request.timeout, "timeout_seconds": request.timeout,
-                "cwd": str(request.cwd) if request.cwd else None}
+                "cwd": str(request.cwd) if request.cwd else None,
+                "backend": campaign.backend, "model": request.model, "branch": getattr(campaign, "branch", None)}
     health.write(path, activity)
     from . import events
     events.emit(campaign, "call_started", unit=request.thread, stage=request.stage, actor=request.actor,
@@ -826,6 +829,9 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
           **dict(zip(("tool_errors", "tool_error_samples"), _tool_errors(lines))),
           "source_limits": _source_limits(lines) or None,
           "raw_events": [line.rstrip("\n") for line in lines], **evidence}
+    if evidence["usage_completeness"] != "complete":
+        from . import interrupted
+        r["estimate"] = interrupted.estimate(campaign, campaign.backend, model, lines)
     _receipt(campaign, thread, stage, actor, model, r)
     return r
 

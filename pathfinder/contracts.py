@@ -145,6 +145,11 @@ def schema_of(contract) -> dict:
     return contract if isinstance(contract, dict) else SCHEMAS[contract]
 
 
+def _engine(contract) -> bool:
+    """An engine contract, by name or extended with a deployment's fields (see contract_for)."""
+    return isinstance(contract, str) or contract.get("title") in SCHEMAS
+
+
 def _label(contract) -> str:
     return contract if isinstance(contract, str) else contract.get("title") or "deployment"
 
@@ -155,7 +160,7 @@ def parse(name, text: str, check=None):
         value = extract_json(text)
     except ValueError as error:                       # json.JSONDecodeError is a ValueError
         raise ContractViolation([f"no readable JSON object: {error}"]) from None
-    if isinstance(name, str) and isinstance(value, dict) and isinstance(value.get("decision"), str):   # engine words
+    if _engine(name) and isinstance(value, dict) and isinstance(value.get("decision"), str):   # engine words
         value["decision"] = value["decision"].upper()
     errors = violations(value, schema_of(name))
     if not errors and check is not None:
@@ -207,17 +212,18 @@ def _repair_prompt(name, reply: str, errors: list[str]) -> str:
             + json.dumps(schema_of(name), indent=1) + "\n\n## your previous reply\n\n" + shown + "\n")
 
 
-def ensure(campaign, request, result: dict, name, check=None) -> tuple:
+def ensure(campaign, request, result: dict, name, check=None, salvage=None) -> tuple:
     """(value, result) for a reply under contract `name`, after at most one tool-less repair turn in the same
     stage. A transport failure passes through untouched as (None, result). A reply that still violates the
-    contract gives (None, result) with failure class "contract" and the violations."""
+    contract gives (None, result) with failure class "contract" and the violations, unless `salvage`
+    (text, errors) returns a value to keep in spite of them."""
     if result.get("transport_failed"):
         return None, result
     try:
         return parse(name, result.get("text") or "", check), result
     except ContractViolation as violation:
         first = violation
-    if name == "verify" and not (result.get("text") or "").strip():
+    if _label(name) == "verify" and not (result.get("text") or "").strip():
         failure = failures.Failure("contract", *failures.SCOPES["contract"]).record()
         return None, {**result, "failure": failure, "error": "contract: empty verifier reply; no judgment to reformat",
                       "contract_errors": first.errors}
@@ -238,7 +244,88 @@ def ensure(campaign, request, result: dict, name, check=None) -> tuple:
     try:
         return parse(name, repaired.get("text") or "", check), repaired
     except ContractViolation as violation:
+        kept = salvage(repaired.get("text") or "", violation.errors) if salvage else None
+        if kept is not None:
+            return kept, repaired
         events.emit(campaign, "contract_failed", unit=request.thread, stage=request.stage, actor=request.actor,
                     contract=_label(name), errors=violation.errors[:5])
         return None, {**repaired, "failure": contract_failure,
                       "error": "contract: " + "; ".join(violation.errors[:5]), "contract_errors": violation.errors}
+
+
+EXTENSIBLE = ("verify", "build_verify")              # the verdicts a deployment may add its own fields to
+
+
+def validate_reply_fields(raw: dict) -> None:
+    """campaign.json "reply_fields": {contract: {name: JSON Schema}} fails here when malformed, not at the
+    first verdict (statarb OBS-08, 11 December 2026)."""
+    spec = raw.get("reply_fields")
+    if spec is None:
+        return
+    if not isinstance(spec, dict):
+        raise ValueError("reply_fields must be {contract: {name: JSON Schema}}, with contract one of "
+                         + ", ".join(EXTENSIBLE) + f"; got {spec!r}")
+    for name, fields in spec.items():
+        if name not in EXTENSIBLE:
+            raise ValueError(f"reply_fields.{name}: only {', '.join(EXTENSIBLE)} take a deployment's fields")
+        if not (isinstance(fields, dict) and fields and all(isinstance(k, str) and isinstance(v, dict)
+                                                            for k, v in fields.items())):
+            raise ValueError(f"reply_fields.{name} must be a non-empty object {{name: JSON Schema}}, got {fields!r}")
+    if "verify" in spec and raw.get("research_scheme"):
+        raise ValueError("reply_fields.verify is read on the classic scheme only; this campaign sets "
+                         f"research_scheme {raw['research_scheme']!r}")
+
+
+def reply_fields(campaign, name: str) -> dict | None:
+    return ((campaign.raw or {}).get("reply_fields") or {}).get(name)
+
+
+def contract_for(campaign, name: str):
+    """The contract a verifier's reply is read under: the engine's, or the engine's with the deployment's
+    declared fields in one required "extra" object, as the scan contract carries them."""
+    fields = reply_fields(campaign, name)
+    if not fields:
+        return name
+    s = copy.deepcopy(SCHEMAS[name])
+    s["title"] = name
+    s["properties"]["extra"] = {"type": "object", "properties": copy.deepcopy(fields)}
+    s["required"] = [*s["required"], "extra"]
+    return s
+
+
+def fields_section(campaign, name: str) -> str:
+    """What the verifier is told of the deployment's fields; their meaning is for the deployment's prompt."""
+    fields = reply_fields(campaign, name)
+    if not fields:
+        return ""
+    return ("\n\n## the deployment's fields\n\nBeside the fields named above, your JSON reply carries one more "
+            "object, \"extra\", with the fields this deployment declared. They are recorded with your verdict and "
+            "change nothing in what follows from it. Leave out a field you cannot state. Their JSON Schema:\n\n"
+            + json.dumps({"extra": {"type": "object", "properties": fields}}, indent=1) + "\n")
+
+
+def _about_extra(error: str) -> bool:
+    return error.startswith("reply.extra") or error == "reply: missing extra"
+
+
+def judge(campaign, request, result: dict, name: str) -> tuple:
+    """ensure() for a verdict that may carry a deployment's fields. An "extra" still wrong after the repair
+    turn is dropped and the verdict stands with "extra_error": an estimate never blocks or changes a verdict."""
+    contract = contract_for(campaign, name)
+    if contract is name:
+        return ensure(campaign, request, result, name)
+
+    def salvage(text, errors):
+        if not all(_about_extra(e) for e in errors):
+            return None
+        try:
+            value = parse(name, text)
+        except ContractViolation:
+            return None
+        value.pop("extra", None)
+        value["extra_error"] = "; ".join(errors[:5])
+        events.emit(campaign, "reply_extra_dropped", unit=request.thread, stage=request.stage, actor=request.actor,
+                    contract=name, errors=errors[:5])
+        return value
+
+    return ensure(campaign, request, result, contract, salvage=salvage)

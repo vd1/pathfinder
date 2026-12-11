@@ -91,6 +91,8 @@ def owner(campaign, nested: bool = False):
                 call = read(path)
                 if call and (alive(call.get("pid")) or alive(call.get("child_pid"))):
                     raise RuntimeError(f"unresolved active call: inspect {path} before restarting")
+            from . import interrupted
+            interrupted.settle(campaign)             # a dead engine's calls that reached a model get their receipt
             with _held_lock:
                 _held[key] = {"depth": 1, "run_id": None}
             try:
@@ -122,7 +124,8 @@ def retire_orphans(campaign, pairs=None) -> list[dict]:
     path_r = campaign.path("receipts.jsonl")
     ids = {json.loads(line).get("call_id") for line in path_r.read_text().splitlines() if line.strip().startswith("{")} \
         if path_r.exists() else set()
-    retired = []
+    from . import interrupted
+    retired = [{**row, "attempt_id": row["call_id"]} for row in interrupted.settle(campaign, pairs)]
     candidates = orphans(campaign, pairs)
     for path, call in candidates:
         journal = campaign.path(f"transport-evidence/{call.get('attempt_id')}.events.jsonl")

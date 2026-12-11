@@ -11,7 +11,7 @@ import math
 
 FIELDS = ("calls", "input_tokens", "output_tokens")
 from .transport import UNCHARGED
-INTERRUPTED = ("timeout", "cancelled", "killed", "stopped")
+INTERRUPTED = ("timeout", "cancelled", "killed", "stopped", "interrupted")
 
 
 def limits(raw: dict) -> dict:
@@ -30,9 +30,16 @@ def usage(campaign) -> dict:
     rows = [r for r in transport.receipts(campaign) if r.get("outcome") not in UNCHARGED]
     cut = [r for r in rows if r.get("outcome") in INTERRUPTED]
     total = lambda rs, k: sum(r.get(k) or 0 for r in rs)
+    guesses = [r["estimate"] for r in rows if isinstance(r.get("estimate"), dict)]   # shown apart, in no total
+    priced = [g["cost"] for g in guesses if g.get("cost") is not None]
+    estimated = {"calls": len(guesses),
+                 "input_tokens": sum((g.get("input_tokens") or 0) + (g.get("cache_write") or 0)
+                                     + ((g.get("cache_read") or 0) if g.get("cache_write") is not None else 0) for g in guesses),
+                 "cache_read": total(guesses, "cache_read"), "cost": round(sum(priced), 4) if priced else None}
     return {"calls": len(rows), "input_tokens": total(rows, "input_tokens"), "output_tokens": total(rows, "output_tokens"),
             "cache_read": total(rows, "cache_read"),
-            "interrupted": {"calls": len(cut), "input_tokens": total(cut, "input_tokens"), "output_tokens": total(cut, "output_tokens")}}
+            "interrupted": {"calls": len(cut), "input_tokens": total(cut, "input_tokens"), "output_tokens": total(cut, "output_tokens")},
+            "estimated": estimated}
 
 
 def refusal(campaign, inflight: int) -> str | None:

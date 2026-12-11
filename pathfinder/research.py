@@ -135,7 +135,7 @@ def _stage_request(campaign, pair_id, stage, prompt, tools, seconds, attempt=0):
         identity=f"{pair_id}:{stage}:{attempt}", prompt=prompt, model=campaign.model, tools=tools,
         search=False, cwd=campaign.thread_dir(pair_id), timeout=seconds, thread=pair_id, stage=stage,
         actor=campaign.peers[0] if stage == "consolidate" else "verifier", reads=stage == "verify",
-        schema=contracts.SCHEMAS["verify"] if stage == "verify" else None)
+        schema=contracts.schema_of(contracts.contract_for(campaign, "verify")) if stage == "verify" else None)
 
 
 def _stage_call(campaign, pair_id, stage, prompt, tools, seconds, done=lambda: False):
@@ -276,6 +276,7 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
                 # static material first, the instruction last: the head is shared with every other judge call
                 task = "## your task\n\n" + _prompt(campaign, "verify-ledger" if direct else "verify",
                                                       Q_INPUT=f"inputs/{inp['Q']}", P_INPUT=f"inputs/{inp['P']}", NOTE=note.name)
+                task += contracts.fields_section(campaign, "verify")
                 task += "\n\n" + evidence_pointer(campaign) + " Do not modify any file.\n"
                 judged = thread_sections(d, inp) if direct else judge_sections(d, inp, note.name)
                 p = context.build(campaign, "verify", judged + [Section("", text=task, keep=True)],
@@ -290,7 +291,7 @@ def run_thread(campaign, pair_id: str, stop=lambda: False) -> str:
                     _atomic_write(pending, json.dumps({"prompt_sha256": prompt_sha, "result": {
                         k: r.get(k) for k in ("text", "session", "seconds", "transport_failed", "error", "failure")}}).encode())
                 first = r.get("text") or ""                  # read once under the verdict contract, repaired at most once
-                v, r = contracts.ensure(campaign, _stage_request(campaign, pair_id, "verify", p, True, A["verify_seconds"]), r, "verify")
+                v, r = contracts.judge(campaign, _stage_request(campaign, pair_id, "verify", p, True, A["verify_seconds"]), r, "verify")
                 if v is None and r.get("transport_failed"):   # the repair turn failed in transport: the kept reply waits
                     raise transport.TransportFailed(pair_id, failure=r.get("failure"))
                 pending.unlink(missing_ok=True)

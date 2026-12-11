@@ -65,6 +65,8 @@ def load(root: Path) -> Campaign:
     scan.validate_settings(raw)
     from . import thread
     thread.validate_consolidate(raw, root)
+    from . import contracts
+    contracts.validate_reply_fields(raw)
     if "same_corpus" in raw and not isinstance(raw["same_corpus"], bool):
         raise ValueError(f"same_corpus must be true or false, got {raw['same_corpus']!r}")
     from . import actionability

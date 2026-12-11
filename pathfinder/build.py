@@ -278,11 +278,11 @@ def _values(campaign, unit: str) -> dict:
             "ROUNDS": rounds(campaign) + int(s.get("grant") or 0)}
 
 
-def _context(campaign, unit: str, stage: str, role: str, extra: list, **values) -> str:
+def _context(campaign, unit: str, stage: str, role: str, extra: list, suffix: str = "", **values) -> str:
     from . import context
     from .thread import _prompt
     d = campaign.thread_dir(unit)
-    task = "## your task\n\n" + _prompt(campaign, role, **{**_values(campaign, unit), **values})
+    task = "## your task\n\n" + _prompt(campaign, role, **{**_values(campaign, unit), **values}) + suffix
     sections = [context.Section("builder's brief", path=d / BRIEF), context.Section("accepted note", path=d / "edited" / "note.tex"),
                 *extra, context.Section("", text=task, keep=True)]
     return context.build(campaign, stage, [s for s in sections if s.path is None or s.path.exists()],
@@ -340,11 +340,11 @@ def _run(campaign, unit: str, stop) -> str:
 
     def judged(role: str, contract: str, tag: str, extra: list) -> dict | None:
         """A verifier's reply read under its contract, repaired at most once; None when it stays unreadable."""
-        prompt = _context(campaign, unit, "build_verify", role, extra)
+        prompt = _context(campaign, unit, "build_verify", role, extra, suffix=contracts.fields_section(campaign, contract))
         request, result = _call(campaign, unit, "build_verify", "verifier", tag, prompt, reads=True,
                                 seconds=_seconds(campaign, "build_verify_seconds", "verify_seconds", 600),
-                                schema=contracts.SCHEMAS[contract])
-        value, result = contracts.ensure(campaign, request, result, contract)
+                                schema=contracts.schema_of(contracts.contract_for(campaign, contract)))
+        value, result = contracts.judge(campaign, request, result, contract)
         if value is None:
             from . import transport
             if result.get("transport_failed"):
