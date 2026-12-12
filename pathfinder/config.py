@@ -82,6 +82,8 @@ def load(root: Path) -> Campaign:
         from . import paper
         paper.review_search(_NS(raw=raw))
     routing.validate(raw)                            # a malformed route fails here, not at the first call it routes
+    from . import substitution
+    substitution.validate(raw)                       # the limits block, and the independence of the substitutes
     pce.validate(raw)                                # edit_scheme and the PCE settings
     tb = raw.get("tool_call_budgets")
     if tb is not None and (not isinstance(tb, dict) or any(

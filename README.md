@@ -801,6 +801,38 @@ call met the limit is stopped, as for any usage limit. A pause lasts until that 
 lifted earlier (credits bought), so clear it by name in that case. A Claude call with a reply contract ends with
 the schema and a JSON-only rule, since Claude's CLI does not enforce a schema.
 
+A route may name substitutes for its model, and the campaign a rule for usage limits:
+
+    "routes": {"peer": {"backend": "codex", "model": "gpt-6.3-astra", "effort": "high",
+                        "substitutes": [{"backend": "claude", "model": "claude-fable-5-2", "effort": "high"}]}},
+    "limits": {"switch_at": 0.9, "when_none": "end"}
+
+- **Substitutes.** Each names its backend and model (effort optional); they are tried in order. Before each call
+  the engine takes the first model of the route with no usage limit on record. A call that meets the limit is run
+  again on the next model: its failed receipt stays, the unit does not fail, and no `stop.json` is written while
+  another model of the route can serve. The choice is made between two calls, never inside one.
+- **`switch_at`.** A share of the usage window, above 0 and at most 1. A model whose last call reported that share
+  or more gives way to the next model that has not; when every model without a limit is past the level, the
+  first of them is used until its limit. Claude reports the share in each call's stream; the receipt keeps it in
+  `provider_usage` (`share`, `reset_at`, `type`). The share is that of the window the stream names for the call's
+  model, and Claude names a model's own window only once it is about three quarters used. The Codex CLI's
+  stream was not seen to report a share, so a Codex model gives way at its limit only.
+- **Return.** A model's limit and share are forgotten once its reset time has passed, so the next call takes it
+  again. `pathfinder pauses --clear NAME` does it earlier.
+- **Record.** A receipt of a call run on a substitute has, in `route`, `substituted_for` (`backend`, `model`) and
+  `substitution` (`reason`: `limit` or `share`; `share`; `reset_at`). A `model_substituted` event is written.
+- **Independence.** Refused when the campaign is loaded: a substitute of `verify` (or `build_verify`) that is a
+  model `peer` or `consolidate` (or `build`, `build_brief`) can run on, first or substitute, and a writer's
+  substitute that is the verifier's own model.
+- **A stage that must keep its model** declares no substitute: scan scores of two models are not on one scale.
+- **`when_none`.** What a call does when no model of its route can serve it. `wait`, the default, is the
+  behaviour described above: the call waits for the model that resets first, and a limit met with no substitute
+  left stops the campaign. With `end` the call is refused at once and the unit is left stopped, not failed; no
+  `stop.json` is written; a research run admits no further pair; and the command ends with exit status 75 and a
+  line that gives the reset time. The same command, run after the reset, goes on by itself.
+
+Declared substitutes are part of the campaign, so a change of model at a limit asks for no `--accept-change`.
+
 ## Stops, guard, failures, reconcile
 
 - `pathfinder stop` writes `stop.json`. A running scan finishes its current

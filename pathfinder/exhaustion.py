@@ -6,7 +6,11 @@ The pause is a file per provider under $PATHFINDER_ACCOUNTS/_providers/ (shared 
 user, whatever its account name, since the subscription is the provider's): {backend, at, reason, until,
 until_source, campaign}. Admission holds a call to a paused provider until `until`, rechecking stop markers as
 it waits; an expired pause is no pause. When the message names no reset time the pause lasts DEFAULT_HOLD and
-the next call tries again. `pathfinder pauses` lists the pauses; `--clear BACKEND` removes one."""
+the next call tries again. `pathfinder pauses` lists the pauses; `--clear BACKEND` removes one.
+
+Beside the pauses, _providers/usage/ keeps the share of its window a model's last call reported (note_usage,
+usage): no call waits on it; a campaign that set a level gives way to a substitute past it
+(pathfinder.substitution)."""
 from __future__ import annotations
 import json, os, re
 from datetime import datetime, timedelta, timezone
@@ -79,6 +83,28 @@ def active(backend: str, model: str | None = None) -> dict | None:
     """The pause a call to this provider (and model) waits for, with the seconds remaining: the provider's, else
     the model's own; None when there is none or it expired."""
     return _read(_dir() / f"{backend}.json") or (_read(_dir() / f"{name(backend, model)}.json") if model else None)
+
+
+def note_usage(backend: str, model: str | None, found: dict) -> None:
+    """Keep the share of its window a call's stream reported: {share, reset_at, type}."""
+    entry = {"backend": backend, "model": model, "at": _stamp(datetime.now(timezone.utc)), "share": found.get("share"),
+             "reset_at": found.get("reset_at"), "type": found.get("type")}
+    d = _dir() / "usage"; d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f".{name(backend, model)}.{os.getpid()}.json"
+    tmp.write_text(json.dumps(entry, indent=1)); os.replace(tmp, d / f"{name(backend, model)}.json")
+
+
+def usage(backend: str, model: str | None) -> dict | None:
+    """The share last reported for this model, while its window has not reset (DEFAULT_HOLD after the report when
+    the stream gave no reset time); None otherwise."""
+    try:
+        entry = json.loads((_dir() / "usage" / f"{name(backend, model)}.json").read_text())
+        share = float(entry["share"])
+        until = (datetime.fromisoformat(entry["reset_at"].replace("Z", "+00:00")) if entry.get("reset_at")
+                 else datetime.fromisoformat(entry["at"].replace("Z", "+00:00")) + timedelta(seconds=DEFAULT_HOLD))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return {**entry, "share": share} if until > datetime.now(timezone.utc) else None
 
 
 def all_active() -> list[dict]:

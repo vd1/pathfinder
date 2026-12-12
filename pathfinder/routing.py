@@ -21,6 +21,7 @@ INHERITS = {"build": "peer", "build_verify": "verify", "build_brief": "consolida
 BACKENDS = ("codex", "claude", "elm", "stub")
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 KEYS = ("backend", "model", "effort")
+SUBSTITUTES = "substitutes"       # a route's ordered substitutes, taken when its model is at a usage limit (pathfinder.substitution)
 
 
 def validate(raw: dict) -> None:
@@ -49,16 +50,51 @@ def _check(routes) -> None:
                              "optionally followed by /actor")
         if not isinstance(route, dict):
             raise ValueError(f"routes.{key} must be an object with backend, model or effort, got {route!r}")
-        if set(route) - set(KEYS):
-            raise ValueError(f"routes.{key} has unknown keys {sorted(set(route) - set(KEYS))}")
-        if not set(route) & set(KEYS):
+        if set(route) - set(KEYS) - {SUBSTITUTES}:
+            raise ValueError(f"routes.{key} has unknown keys {sorted(set(route) - set(KEYS) - {SUBSTITUTES})}")
+        if not set(route) & {*KEYS, SUBSTITUTES}:
             raise ValueError(f"routes.{key} names none of backend, model, effort")
+        if SUBSTITUTES in route:
+            _check_substitutes(key, route)
         if "backend" in route and route["backend"] not in BACKENDS:
             raise ValueError(f"routes.{key}.backend must be one of {', '.join(BACKENDS)}, got {route['backend']!r}")
         if "model" in route and (not isinstance(route["model"], str) or not route["model"].strip()):
             raise ValueError(f"routes.{key}.model must be a non-empty string, got {route['model']!r}")
         if "effort" in route and route["effort"] not in EFFORTS:
             raise ValueError(f"routes.{key}.effort must be one of {', '.join(EFFORTS)}, got {route['effort']!r}")
+
+
+def _check_substitutes(key, route) -> None:
+    listed = route[SUBSTITUTES]
+    if not isinstance(listed, list):
+        raise ValueError(f"routes.{key}.substitutes must be a list of routes, got {listed!r}")
+    for i, sub in enumerate(listed):
+        where = f"routes.{key}.substitutes[{i}]"
+        if not isinstance(sub, dict) or not {"backend", "model"} <= set(sub):
+            raise ValueError(f"{where} must name its backend and model (effort is optional), got {sub!r}")
+        if set(sub) - set(KEYS):
+            raise ValueError(f"{where} has unknown keys {sorted(set(sub) - set(KEYS))}")
+        try:
+            _check({"peer": sub})
+        except ValueError as error:
+            raise ValueError(str(error).replace("routes.peer", where)) from None
+        if sub["model"] == route.get("model"):
+            raise ValueError(f"{where} names the route's own model {sub['model']!r}")
+
+
+def over(campaign, request, route, record):
+    """A copy of an already routed campaign on another route (a substitute, the refusal fallback), and the
+    request on its model; `record` is what the receipt says of the route. A stub campaign stays on the stub."""
+    backend = campaign.backend if campaign.backend == "stub" else route.get("backend", campaign.backend)
+    routed = copy.copy(campaign)
+    raw = dict(campaign.raw or {})
+    if "effort" in route:
+        side = "claude" if backend == "claude" else "codex"
+        raw[side] = {**(raw.get(side) or {}), ("effort" if side == "claude" else "reasoning_effort"): route["effort"]}
+    routed.backend, routed.raw = backend, raw
+    model = route.get("model", request.model)
+    routed.route = {**record, "backend": backend, "model": model, "effort": route.get("effort")}
+    return routed, dataclasses.replace(request, model=model)
 
 
 def resolve(campaign, stage: str, actor: str | None):

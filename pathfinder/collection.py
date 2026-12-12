@@ -126,7 +126,8 @@ def validate_config(campaign):
     """Reject routes that could escape the enforced backend and runtime profile."""
     if campaign.backend not in ("codex", "stub") or campaign.raw.get("research_scheme") is not None:
         raise Refused("restricted collections currently support classic Codex research only")
-    if campaign.raw.get("extensions") or campaign.raw.get("refusal_fallback"):
+    from . import substitution
+    if campaign.raw.get("extensions") or campaign.raw.get("refusal_fallback") or substitution.declared(campaign):
         raise Refused("restricted collection disallows deployment dispatch/extensions and fallback")
     for route in (campaign.raw.get("routes") or {}).values():
         if isinstance(route, dict) and (route.get("backend", campaign.backend) != campaign.backend

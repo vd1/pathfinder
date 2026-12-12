@@ -186,6 +186,8 @@ def run(campaign, interval: float = 5.0, pairs=None, accept_change: str | None =
     # Execution scope is invocation-local, including failure/stop paths and nested coordination.
     campaign = copy.copy(campaign)
     campaign._research_only = bool(research_only)
+    from . import substitution
+    substitution.reset(campaign)                   # a limit met by an earlier run of this process is not this run's
     if pairs is not None:
         campaign.selection = _validate_selection(campaign, pairs)
     try:
@@ -320,7 +322,9 @@ def _loop(campaign, ex, interval, futures, metadata):
         metadata.update(heartbeat_at=time.time(), active_pairs=list(futures.values()),
                         status="draining" if stopped(campaign) or unhealthy(campaign) else "running")
         health.write(campaign.path("runner.json"), metadata); _write_state(campaign)
-        queue = [] if (stopped(campaign) or unhealthy(campaign)) else pending(campaign)
+        from . import substitution
+        limit = substitution.ended(campaign) is not None       # a call ended at a usage limit: admit no more, drain, end
+        queue = [] if (stopped(campaign) or unhealthy(campaign) or limit) else pending(campaign)
         seats = 1 if metadata["consecutive_failures"] else campaign.seats     # after a failure, probe with one seat
         for pair_id in queue:
             if len(futures) >= seats:
@@ -332,6 +336,8 @@ def _loop(campaign, ex, interval, futures, metadata):
             futures[ex.submit(_work, campaign, pair_id)] = pair_id
             print(f"{_now()} admitted {pair_id} ({len(futures)}/{campaign.seats} seats)")
         if not futures:
+            if limit:
+                print("ended at a usage limit: the pairs go on at the next run after the reset"); return
             if stopped(campaign) or unhealthy(campaign) or not pending(campaign):
                 done = ("selected pairs finished " + ("research" if campaign._research_only else "research and edit")
                         if getattr(campaign, "selection", None) is not None else "all threads terminal")

@@ -5,7 +5,22 @@ from pathlib import Path
 from . import config, corpus, edit, health, monitor, paper, reconcile, research, runner, scan, select, transport
 
 
+LIMIT_STATUS = 75                 # a command whose calls ended at a usage limit with no model left (EX_TEMPFAIL): run it again after the reset
+
+
 def main(argv=None):
+    """The command, then its status: LIMIT_STATUS when a call ended at a usage limit without waiting."""
+    from . import substitution
+    substitution.reset()
+    code = _main(argv)
+    limit = substitution.ended()
+    if limit is None:
+        return code
+    print(f"ended at a usage limit: {limit['reason']}. Run the command again after {limit['until'] or 'the reset'}.")
+    return LIMIT_STATUS
+
+
+def _main(argv=None):
     """@planks("When the operator runs the research command")
     @planks("When the operator applies reconciliation to the shortlist")
     """

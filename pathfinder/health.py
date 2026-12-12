@@ -203,10 +203,15 @@ def snapshot(campaign):
     from . import exhaustion
     backends = {campaign.backend, *(r.get("backend") for r in ((campaign.raw or {}).get("routes") or {}).values())}
     routes = ((campaign.raw or {}).get("routes") or {}).values()
-    models = {campaign.model, campaign.scan_model, *(r.get("model") for r in routes)}
+    from . import substitution
+    spares = [s for r in routes for s in (r.get("substitutes") or ())]
+    backends |= {s.get("backend") for s in spares}
+    models = {campaign.model, campaign.scan_model, *(r.get("model") for r in routes), *(s.get("model") for s in spares)}
+    ends = substitution.settings(campaign)["when_none"] == "end"
     for pause in exhaustion.all_active():          # calls to this provider wait for its reset, in every campaign
         if pause["backend"] in backends and (not pause.get("model") or pause["model"] in models):
-            warnings.append(exhaustion.describe(pause) + "; calls to it wait until then")
+            warnings.append(exhaustion.describe(pause) + ("; a call no other model of its route can serve ends at once until then"
+                                                          if ends else "; calls to it wait until then"))
     active = []
     for path in sorted(campaign.path("active-calls").glob("*.json")):
         call = inspect(path)

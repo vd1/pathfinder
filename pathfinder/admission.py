@@ -21,6 +21,11 @@ class Refused(Exception):
     """A call the engine did not admit: a stop marker, or a policy's Stop. A stop, never a health failure."""
 
 
+class LimitReached(Refused):
+    """A call ended without waiting because no model that may serve it has usage left ("limits": {"when_none":
+    "end"}, pathfinder.substitution). No stop marker is written: the next command after the reset goes on."""
+
+
 @dataclass(frozen=True)
 class Decision:
     kind: str                     # "admit", "defer" or "stop"
@@ -95,18 +100,20 @@ def cooldown(campaign) -> float:
     return record["remaining_seconds"] if record else 0.0
 
 
-def _refuse(campaign, thread, stage, actor, model, reason):
+def _refuse(campaign, thread, stage, actor, model, reason, error=Refused):
     from . import transport
     transport._receipt(campaign, thread, stage, actor, model, {
         "outcome": "refused", "seconds": 0.0, "usage": None, "input_tokens": None, "output_tokens": None,
         "cache_write": None, "cache_read": None, "prefix_read": None, "cost": None, "cost_basis": None,
         "error": reason})
-    raise Refused(reason)
+    raise error(reason)
 
 
 @contextmanager
 def admission(campaign, stage: str, role: str, *, thread: str | None = None, model: str | None = None):
-    from . import events, exhaustion, extensions, runner, seats
+    from . import events, exhaustion, extensions, runner, seats, substitution
+    ends = substitution.settings(campaign)["when_none"] == "end"
+    limit = None
     policy = extensions.load(campaign, "admission")
     key = str(Path(campaign.root))
     shared = seats.account(campaign)
@@ -117,6 +124,9 @@ def admission(campaign, stage: str, role: str, *, thread: str | None = None, mod
             if reason is not None:
                 break
             pause = exhaustion.active(campaign.backend, model)
+            if pause and ends:                     # this campaign's calls end with the reset time and do not wait
+                limit = reason = (f"usage limit: {exhaustion.describe(pause)}; the call ended without waiting")
+                break
             if pause:                              # the provider's subscription is exhausted: every campaign waits for the reset
                 if not paused:
                     paused = True
@@ -154,7 +164,7 @@ def admission(campaign, stage: str, role: str, *, thread: str | None = None, mod
                 break
             _cond.wait(timeout=min(decision.wait, STOP_POLL))    # releases the lock; a stop is seen within STOP_POLL
     if reason is not None:
-        _refuse(campaign, thread, stage, role, model, reason)
+        _refuse(campaign, thread, stage, role, model, reason, error=LimitReached if limit else Refused)
     try:
         yield
     finally:

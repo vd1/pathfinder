@@ -418,6 +418,10 @@ def _receipt(campaign, thread, stage, actor, model, r):
                                      "usage_completeness", "usage_samples", "evidence_journal")}}
     if r.get("provider_limit"):
         row["provider_limit"] = r["provider_limit"]
+    if r.get("provider_usage"):                   # the share of its window the model reported (pathfinder.substitution)
+        row["provider_usage"] = r["provider_usage"]
+        from . import exhaustion
+        exhaustion.note_usage(campaign.backend, model, r["provider_usage"])
     if isinstance(row.get("raw_events"), list):   # commands and answers kept, long tool outputs shortened
         from . import gc
         row["raw_events"] = gc.compact_events(row["raw_events"])
@@ -439,7 +443,9 @@ def _receipt(campaign, thread, stage, actor, model, r):
                 failure_class=(r["failure"] or {}).get("class"), seconds=r.get("seconds"),
                 input_tokens=r.get("input_tokens"), output_tokens=r.get("output_tokens"),
                 cache_read=r.get("cache_read"), tool_calls=r.get("tool_calls"), tool_errors=r.get("tool_errors"))
-    failures.stop_for(campaign, failure, r.get("error"))
+    from . import substitution
+    if not (failure is not None and failure.cls == "quota" and substitution.keeps_running(campaign, stage, actor, model)):
+        failures.stop_for(campaign, failure, r.get("error"))   # not while another model of the route can serve
     if failure is not None and failure.cls in ("rate", "server"):
         _cool_down(campaign, r.get("error"), model, (r.get("provider_error") or {}).get("retry_after_seconds"))
     return failure
@@ -481,7 +487,8 @@ def _failed(campaign, thread, stage, actor, model, started, outcome, error, prom
 RESULT_KEYS = ("text", "session", "seconds", "usage", "input_tokens", "output_tokens", "cache_write", "cache_read",
                "prefix_read", "cost", "cost_basis", "rates", "outcome", "error", "transport_failed", "exit_status",
                "terminal_event", "raw_events", "failure", "prompt_chars", "tool_calls", "tool_errors", "tool_error_samples",
-               "provider_error", "provider_errors", "usage_completeness", "usage_samples", "evidence_journal", "provider_limit")
+               "provider_error", "provider_errors", "usage_completeness", "usage_samples", "evidence_journal", "provider_limit",
+               "provider_usage")
 
 
 def _extension_call(campaign, request, dispatcher):
@@ -604,9 +611,17 @@ def _dispatch(campaign, request: ModelRequest, cwd, attempt):
 def execute(campaign, request: ModelRequest):
     """Refuse an oversized prompt, then admit the call, then record an active attempt before launching it,
     including abrupt-exit evidence. A refused call raises before any active-call record exists. A campaign
-    route for the request's stage (pathfinder.routing) applies first, so every stage is routed alike."""
+    route for the request's stage (pathfinder.routing) applies first, so every stage is routed alike; a campaign
+    that declares substitutes or limits chooses among its route's models (pathfinder.substitution)."""
+    from . import routing, substitution
+    if substitution.declared(campaign):
+        return substitution.run(campaign, request)
+    return _run(*routing.apply(campaign, request))
+
+
+def _run(campaign, request: ModelRequest):
+    """The call on its routed campaign: the size check, admission, the retries and the refusal fallback."""
     from . import routing, collection
-    campaign, request = routing.apply(campaign, request)
     request = _sent(campaign, request)
     if collection.enabled(campaign):
         collection.check_request(campaign, request)
@@ -876,6 +891,7 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
           "terminal_event": lines[-1].rstrip("\n") if lines else None,
           "prompt_chars": chars, "tool_calls": _tool_calls(lines),
           "provider_limit": _provider_limit(lines) if campaign.backend == "claude" else None,
+          "provider_usage": _provider_usage(campaign.backend, lines),
           **dict(zip(("tool_errors", "tool_error_samples"), _tool_errors(lines))),
           "source_limits": _source_limits(lines) or None,
           "raw_events": [line.rstrip("\n") for line in lines], **evidence}
@@ -914,6 +930,52 @@ def _provider_limit(lines) -> dict | None:
             if isinstance(resets, bool) or not isinstance(resets, (int, float)) or resets <= 0:
                 return None
             return {"reset_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(resets)), "type": info.get("rateLimitType")}
+    return None
+
+
+def _provider_usage(backend, lines) -> dict | None:
+    """The share of its usage window the stream reported last: {"share": 0 to 1, "reset_at": UTC ISO, "type": the
+    window's name}. Claude's rate_limit_event names the window that binds the call's model (rateLimitType) and
+    lists every window; the share is that window's, not the fullest one's, which may be another model's. A Codex
+    event that carries `rate_limits` gives a primary and a secondary window: the fuller of those still open."""
+    def stamp(epoch):
+        ok = not isinstance(epoch, bool) and isinstance(epoch, (int, float)) and epoch > time.time()
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch)) if ok else None
+
+    def number(value):
+        return float(value) if not isinstance(value, bool) and isinstance(value, (int, float)) else None
+
+    for line in reversed(lines):
+        if "rate_limit" not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        windows = []
+        if backend == "claude" and event.get("type") == "rate_limit_event" and isinstance(event.get("rate_limit_info"), dict):
+            info = event["rate_limit_info"]
+            named = info.get("unifiedWindows") if isinstance(info.get("unifiedWindows"), dict) else {}
+            own = named.get(info.get("rateLimitType")) if isinstance(named.get(info.get("rateLimitType")), dict) else {}
+            share = number(info.get("utilization"))
+            windows.append((share if share is not None else number(own.get("utilization")),
+                            info.get("resetsAt") or own.get("resetsAt"), info.get("rateLimitType")))
+        elif backend != "claude":
+            found = next((holder["rate_limits"] for holder in (event, event.get("info"), event.get("payload"), event.get("msg"))
+                          if isinstance(holder, dict) and isinstance(holder.get("rate_limits"), dict)), None)
+            for name in ("primary", "secondary") if found else ():
+                w = found.get(name)
+                if isinstance(w, dict) and number(w.get("used_percent")) is not None:
+                    windows.append((number(w["used_percent"]) / 100, w.get("resets_at"), name))
+        else:
+            continue
+        open_windows = [(share, stamp(resets), name) for share, resets, name in windows if share is not None and stamp(resets)]
+        if not open_windows:
+            return None
+        share, reset_at, name = max(open_windows, key=lambda w: w[0])
+        return {"share": round(share, 4), "reset_at": reset_at, "type": name}
     return None
 
 
