@@ -17,6 +17,39 @@ experiments, and operator records. A fresh public repository is a plausible
 destination for a separated product; this is a planning direction, not a
 decision to migrate anything yet.
 
+## Scientific purpose and evidence
+
+Pathfinder is a multi-stage, cost-aware filter over candidate combinations
+of knowledge units. A candidate set may begin as a Cartesian product of
+corpora, or as a sparse graph when a deployment has a reason to consider
+only selected links. Cheap scans narrow it before more expensive research,
+review, and possible experimentation. The aim is to spend detailed attention
+on promising candidates rather than deeply investigate every combination.
+Each filter can also discard a worthwhile candidate, so its coverage,
+selection rule, and costs matter. The workflow states the selection rule;
+policy settles its execution details. The run record retains the candidate
+snapshot, applied decision, cost, and human intervention.
+
+Model judgements of scientific promise are useful screening signals. They
+are not mechanically reliable scientific validation. Human researchers
+review the resulting claims and decide what warrants further work. A useful
+output is a specific, testable hypothesis with its supporting argument,
+assumptions, competing explanations, and a feasible way to try it. In
+quantum computing, some such trials may be simulations and others may use
+quantum hardware. An experimental result can support or challenge the
+particular hypothesis under its stated conditions; its reliability depends
+on methods, uncertainty, and independent checks. Scientific significance
+is a further judgement, distinct from whether the predicted effect was
+observed. This distinction is consistent with the National Academies'
+account of reproducibility, replicability, and cumulative evidence
+([Reproducibility and Replicability in Science](https://www.nationalacademies.org/read/25303/chapter/5)).
+
+The future language should make the sequence visible: candidate generation,
+increasingly costly filters, research, human gates, experimental proposals,
+and, where a workflow supports it, recorded experimental results. It should
+not turn a model's high score, reviewer consensus, or a successful dispatch
+receipt into a claim that a scientific result has been established.
+
 ## Underlying model
 
 The starting point is `notes/pipeline-language.tex` and its implementation
