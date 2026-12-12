@@ -67,7 +67,7 @@ def main(argv=None):
     pv = sub.add_parser("probe-vera", help="sound and planted-flaw copies of finished pairs, one direct-EVA review each")
     pv.add_argument("--pairs", nargs="+", required=True); pv.add_argument("--out", required=True)
     pz = sub.add_parser("pauses", help="provider subscriptions recorded as exhausted, which every campaign waits for")
-    pz.add_argument("--clear", metavar="BACKEND", help="remove a provider's pause (codex or claude)")
+    pz.add_argument("--clear", metavar="BACKEND", help="remove a pause by its name: a provider (codex, claude) or provider@model, as `pathfinder pauses` shows it")
     sub.add_parser("gc", help="remove what finished threads' records do not need, and compact old receipts").add_argument("--dry-run", action="store_true")
     sub.add_parser("status", help="print campaign and shortlist state")
     ev = sub.add_parser("evidence", help="a pair's evidence manifest: cited files, resolutions, errors and proposed declarations")

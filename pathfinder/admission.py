@@ -116,7 +116,7 @@ def admission(campaign, stage: str, role: str, *, thread: str | None = None, mod
             reason = _stop_marker(campaign)
             if reason is not None:
                 break
-            pause = exhaustion.active(campaign.backend)
+            pause = exhaustion.active(campaign.backend, model)
             if pause:                              # the provider's subscription is exhausted: every campaign waits for the reset
                 if not paused:
                     paused = True

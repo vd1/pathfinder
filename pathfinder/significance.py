@@ -118,7 +118,7 @@ def run(campaign, pair, *, apply=False, accept_change=None):
                         raise pce.Changed('uncertain rating outcome; inspect dispatch, receipts and active calls; no automatic repeat')
                     if runner.stopped(c) or not runner.guard_ok(c, inflight=1):
                         return {'status': 'stopped', 'completed': list(results)}
-                    if exhaustion.active(c.backend):
+                    if exhaustion.active(c.backend, getattr(c, 'model', None)):
                         return {'status': 'provider_paused', 'completed': list(results)}
                     work = d / 'work'
                     work.mkdir(parents=True, exist_ok=True)

@@ -202,8 +202,10 @@ def snapshot(campaign):
         warnings.append("No runner instrumentation recorded; liveness is unknown for legacy or external launchers.")
     from . import exhaustion
     backends = {campaign.backend, *(r.get("backend") for r in ((campaign.raw or {}).get("routes") or {}).values())}
+    routes = ((campaign.raw or {}).get("routes") or {}).values()
+    models = {campaign.model, campaign.scan_model, *(r.get("model") for r in routes)}
     for pause in exhaustion.all_active():          # calls to this provider wait for its reset, in every campaign
-        if pause["backend"] in backends:
+        if pause["backend"] in backends and (not pause.get("model") or pause["model"] in models):
             warnings.append(exhaustion.describe(pause) + "; calls to it wait until then")
     active = []
     for path in sorted(campaign.path("active-calls").glob("*.json")):

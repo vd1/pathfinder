@@ -22,7 +22,8 @@ CLASSES = tuple(SCOPES)
 TRANSPORT_CLASSES = tuple(c for c in CLASSES if c != "contract")   # contract comes from reading a reply, not from a call
 
 RULES = (
-    ("quota", re.compile(r"usage limit|session limit|hit your limit|insufficient_quota|quota exceeded|credit balance", re.I)),
+    ("quota", re.compile(r"usage limit|session limit|hit your (?:[\w.\-]+ ){0,3}limit|usage_limit_reached|insufficient_quota|"
+                         r"quota exceeded|credit balance", re.I)),
     ("auth", re.compile(r"\b401\b|unauthori[sz]ed|incorrect api key|invalid api key|authentication failed|missing environment variable", re.I)),
     ("input_too_large", re.compile(r"input_too_large|input too large|exceeds the maximum length|context length|prompt is too long", re.I)),
     ("rate", re.compile(r"\b429\b|rate limit|too many requests|at capacity|overloaded|\b503\b|service unavailable", re.I)),
@@ -35,6 +36,17 @@ OVERSIZE = RULES[2][1]
 LAUNCH_REPEAT = 3                 # consecutive launch failures that make a launch problem campaign-wide
 RESET = re.compile(r"try again at ([^\n]+?)\.?\s*$|resets? (?:at )?([0-9][^\n,.]*)", re.I | re.M)
 OUTCOMES = {"launch failed": "launch", "no session": "no_session", "timeout": "timeout"}
+LIMIT_OF = re.compile(r"hit your ([\w.\-]+) limit", re.I)
+
+
+def limited_model(error: str | None, model: str | None) -> str | None:
+    """The call's model when the limit message names it ("You've hit your Fable limit" on claude-fable-5-2):
+    the limit is that model's, and other models of the provider go on. None for a limit on the subscription
+    ("usage limit", "weekly limit") or on a model other than the call's."""
+    found = LIMIT_OF.search(error or "")
+    if not found or not model:
+        return None
+    return model if found.group(1).lower() in re.split(r"[^a-z0-9.]+", model.lower()) else None
 
 
 @dataclass(frozen=True)

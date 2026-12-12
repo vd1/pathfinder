@@ -793,7 +793,12 @@ undefined citation refuses the release and the paper stays CLEARED.
 
 When a call meets a subscription's usage limit, every campaign's calls to that provider (codex or claude) wait
 until the reset time the provider gave (an hour when it gives none), then go on; `pathfinder health` shows the
-pause and `pathfinder pauses [--clear BACKEND]` lists or clears it. A Claude call with a reply contract ends with
+pause and `pathfinder pauses [--clear NAME]` lists or clears it. A limit on one model ("You've hit your Fable
+limit") pauses the calls to that model only, under the name `claude@<model>`: calls to another model of the same
+provider go on. For a Claude call the reset time is the one its stream reports, since the message gives an hour
+without a date; the receipt keeps it in `provider_limit` and in the failure's `reset_at`. The campaign whose
+call met the limit is stopped, as for any usage limit. A pause lasts until that time even if the limit is
+lifted earlier (credits bought), so clear it by name in that case. A Claude call with a reply contract ends with
 the schema and a JSON-only rule, since Claude's CLI does not enforce a schema.
 
 ## Stops, guard, failures, reconcile

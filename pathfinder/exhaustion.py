@@ -1,5 +1,6 @@
 """A provider subscription exhausted: one campaign's call meets the usage limit, every campaign pauses its calls
-to that provider (codex or claude) until the reset time the provider gave, then goes on by itself.
+to that provider (codex or claude) until the reset time the provider gave, then goes on by itself. A limit on
+one model (the message names it) pauses the calls to that model only, in a file <backend>@<model>.json.
 
 The pause is a file per provider under $PATHFINDER_ACCOUNTS/_providers/ (shared by every campaign of this
 user, whatever its account name, since the subscription is the provider's): {backend, at, reason, until,
@@ -47,20 +48,26 @@ def reset_time(text: str) -> tuple[str, str]:
     return _stamp(now + timedelta(seconds=DEFAULT_HOLD)), "default"
 
 
-def record(backend: str, error: str, campaign=None) -> dict:
-    until, source = reset_time(error)
-    entry = {"backend": backend, "at": _stamp(datetime.now(timezone.utc)), "reason": (error or "").strip()[:300],
-             "until": until, "until_source": source, "campaign": str(campaign) if campaign is not None else None}
+def name(backend: str, model: str | None = None) -> str:
+    """A pause's name: the provider, or provider@model for a limit on one model."""
+    return backend if not model else f"{backend}@{re.sub(r'[^A-Za-z0-9._-]', '_', model)}"
+
+
+def record(backend: str, error: str, campaign=None, until: str | None = None, model: str | None = None) -> dict:
+    """`until` is a reset time the provider gave in structured form (UTC ISO); without it the message is read."""
+    until, source = (until, "provider") if until else reset_time(error)
+    entry = {"backend": backend, "model": model, "at": _stamp(datetime.now(timezone.utc)),
+             "reason": (error or "").strip()[:300], "until": until, "until_source": source,
+             "campaign": str(campaign) if campaign is not None else None}
     d = _dir(); d.mkdir(parents=True, exist_ok=True)
-    tmp = d / f".{backend}.{os.getpid()}.json"
-    tmp.write_text(json.dumps(entry, indent=1)); os.replace(tmp, d / f"{backend}.json")
+    tmp = d / f".{name(backend, model)}.{os.getpid()}.json"
+    tmp.write_text(json.dumps(entry, indent=1)); os.replace(tmp, d / f"{name(backend, model)}.json")
     return entry
 
 
-def active(backend: str) -> dict | None:
-    """The provider's pause while it lasts, with the seconds remaining; None when there is none or it expired."""
+def _read(path) -> dict | None:
     try:
-        entry = json.loads((_dir() / f"{backend}.json").read_text())
+        entry = json.loads(path.read_text())
         until = datetime.fromisoformat(entry["until"].replace("Z", "+00:00"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -68,19 +75,33 @@ def active(backend: str) -> dict | None:
     return {**entry, "remaining_seconds": round(remaining, 1)} if remaining > 0 else None
 
 
+def active(backend: str, model: str | None = None) -> dict | None:
+    """The pause a call to this provider (and model) waits for, with the seconds remaining: the provider's, else
+    the model's own; None when there is none or it expired."""
+    return _read(_dir() / f"{backend}.json") or (_read(_dir() / f"{name(backend, model)}.json") if model else None)
+
+
 def all_active() -> list[dict]:
     d = _dir()
-    return [p for p in (active(f.stem) for f in sorted(d.glob("*.json"))) if p] if d.is_dir() else []
+    return [p for p in (_read(f) for f in sorted(d.glob("*.json"))) if p] if d.is_dir() else []
 
 
-def clear(backend: str) -> bool:
+def clear(pause: str) -> bool:
+    """Remove a pause by its name: a provider, or provider@model."""
+    if "/" in pause or pause.startswith("."):
+        return False
     try:
-        (_dir() / f"{backend}.json").unlink(); return True
+        (_dir() / f"{pause}.json").unlink(); return True
     except FileNotFoundError:
         return False
 
 
 def describe(pause: dict) -> str:
+    if pause.get("model"):
+        return (f"{pause['backend']} model {pause['model']} at its usage limit until {pause['until']}"
+                f"{' (no reset time given; retried then)' if pause.get('until_source') == 'default' else ''}"
+                f", recorded {pause['at']}" + (f" by {pause['campaign']}" if pause.get("campaign") else "")
+                + f" (pause {name(pause['backend'], pause['model'])})")
     return (f"{pause['backend']} subscription exhausted until {pause['until']}"
             f"{' (no reset time given; retried then)' if pause.get('until_source') == 'default' else ''}"
             f", recorded {pause['at']}" + (f" by {pause['campaign']}" if pause.get("campaign") else ""))

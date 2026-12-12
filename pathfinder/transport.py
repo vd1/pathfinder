@@ -399,10 +399,14 @@ def _receipt(campaign, thread, stage, actor, model, r):
     except Exception as error:                    # a broken deployment rule must not lose the receipt
         rules, rules_error = (), f"{type(error).__name__}: {error}"
     failure = failures.classify(r.get("outcome"), r.get("error"), rules, provider=r.get("provider_error"))
+    limit = r.get("provider_limit") or {}
+    if failure is not None and failure.cls == "quota" and limit.get("reset_at"):
+        failure = dataclasses.replace(failure, reset_at=limit["reset_at"])     # the stream's time: the message gives an hour without a date
     r["failure"] = failure.record() if failure else None
     if failure is not None and failure.cls == "quota" and r.get("outcome") != "refused":   # the provider's limit: every campaign pauses
         from . import exhaustion
-        exhaustion.record(campaign.backend, r.get("error") or "", campaign=campaign.root)
+        exhaustion.record(campaign.backend, r.get("error") or "", campaign=campaign.root, until=limit.get("reset_at"),
+                          model=failures.limited_model(r.get("error"), model))
     row = {"v": 3, "call_id": getattr(_call, "id", None) or uuid.uuid4().hex,
            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "run_id": getattr(campaign, "run_id", None),
            "thread": thread, "branch": getattr(campaign, "branch", None), "stage": stage,
@@ -412,6 +416,8 @@ def _receipt(campaign, thread, stage, actor, model, r):
                                      "raw_events", "error", "failure", "prompt_chars", "tool_calls", "tool_errors",
                                      "tool_error_samples", "source_limits", "provider_error", "provider_errors",
                                      "usage_completeness", "usage_samples", "evidence_journal")}}
+    if r.get("provider_limit"):
+        row["provider_limit"] = r["provider_limit"]
     if isinstance(row.get("raw_events"), list):   # commands and answers kept, long tool outputs shortened
         from . import gc
         row["raw_events"] = gc.compact_events(row["raw_events"])
@@ -475,7 +481,7 @@ def _failed(campaign, thread, stage, actor, model, started, outcome, error, prom
 RESULT_KEYS = ("text", "session", "seconds", "usage", "input_tokens", "output_tokens", "cache_write", "cache_read",
                "prefix_read", "cost", "cost_basis", "rates", "outcome", "error", "transport_failed", "exit_status",
                "terminal_event", "raw_events", "failure", "prompt_chars", "tool_calls", "tool_errors", "tool_error_samples",
-               "provider_error", "provider_errors", "usage_completeness", "usage_samples", "evidence_journal")
+               "provider_error", "provider_errors", "usage_completeness", "usage_samples", "evidence_journal", "provider_limit")
 
 
 def _extension_call(campaign, request, dispatcher):
@@ -869,6 +875,7 @@ def _execute(campaign, request: ModelRequest, activity_path, activity):
           "transport_failed": bool(error or err), "exit_status": proc.returncode, "ended_after_final_event": ended,
           "terminal_event": lines[-1].rstrip("\n") if lines else None,
           "prompt_chars": chars, "tool_calls": _tool_calls(lines),
+          "provider_limit": _provider_limit(lines) if campaign.backend == "claude" else None,
           **dict(zip(("tool_errors", "tool_error_samples"), _tool_errors(lines))),
           "source_limits": _source_limits(lines) or None,
           "raw_events": [line.rstrip("\n") for line in lines], **evidence}
@@ -890,6 +897,24 @@ def call(prompt, *, campaign, model, tools, search, cwd, timeout, thread, stage,
 
 
 RESULT_GRACE = 30                               # Codex exit grace; Claude must not start a background wake-up
+
+
+def _provider_limit(lines) -> dict | None:
+    """The limit that rejected a Claude call, from the stream's last rate_limit_event with status "rejected":
+    {"reset_at": UTC ISO, "type": the limit's name}. The CLI's message gives the hour of the reset without its
+    date; this is the time itself."""
+    for line in reversed(lines):
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        info = event.get("rate_limit_info") if isinstance(event, dict) and event.get("type") == "rate_limit_event" else None
+        if isinstance(info, dict) and info.get("status") == "rejected":
+            resets = info.get("resetsAt")
+            if isinstance(resets, bool) or not isinstance(resets, (int, float)) or resets <= 0:
+                return None
+            return {"reset_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(resets)), "type": info.get("rateLimitType")}
+    return None
 
 
 def _final_event(campaign, lines) -> bool:
