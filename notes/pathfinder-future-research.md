@@ -27,7 +27,11 @@ settles execution choices and authority. The runner records what happened.
 
 A bundled workflow is one instance of this model. The first-run experience
 should not require a researcher to author the language. The exact first
-workflow and its output remain open.
+workflow and its output remain open. Before this becomes an onboarding plan,
+choose one question, a bounded input example, the expected result artifact,
+a review rubric, and an example of a successful run. The first bundled
+workflow may be paper-only even if the language later supports other
+knowledge units.
 
 The language needs precise semantics before it can direct execution. In
 particular, a description must make clear what gets assessed, what a score is
@@ -52,7 +56,9 @@ compare or adjudicate their results. A role, a model, a provider, and an
 agent harness are separate concepts. The description should make the role
 and the intended relationship between parallel assessments visible; policy
 can bind each role to an available route. Independent assessments need
-separate contexts, outputs, and receipts. The workflow must state how their
+the same frozen inputs, enforced separate read and write scopes, distinct
+outputs, and distinct receipts. They may still share model-family errors.
+The workflow must state how their
 results are combined, whether by a rule, another agent, or a human choice;
 agreement alone should not silently become a scientific verdict.
 
@@ -65,7 +71,11 @@ budgets, and outputs also need durable run records.
 Corpus acquisition is an open boundary. A stable input format could permit
 researchers to bring their own corpora, with optional acquisition adapters
 for common sources. Collection and preparation may themselves be workflow
-steps where the question and provenance matter.
+steps where the question and provenance matter. A supplied record's full-text
+path needs an explicit containment rule and a content digest before it can be
+treated as a portable, recorded input. The first workflow also needs a
+decision about duplicate IDs, revised items, and the sources a result may
+cite.
 
 ## Development method
 
@@ -210,9 +220,11 @@ scenario verification remains unestablished by this note.
   [transport.py](../pathfinder/transport.py#L410)).
 - Named research peers can run concurrently on different models, but they
   share a ledger and workspace. They are collaborators, not independent
-  blind assessors. Paper review supports one to three separately routed
-  reviewers with distinct verdicts and a unanimous acceptance rule. That is
-  a specific multi-model assessment, not a general fan-out and join
+  blind assessors. Paper review supports one to three separately addressable
+  reviewers with distinct verdicts and a unanimous acceptance rule. Their
+  contexts omit earlier review decisions; model diversity requires explicit
+  reviewer routes, because the default is the campaign model. This is a
+  specific multiple-review operation, not a general fan-out and join
   operation for any workflow step
   ([research.py](../pathfinder/research.py#L46),
   [research.py](../pathfinder/research.py#L120),
@@ -232,14 +244,22 @@ scenario verification remains unestablished by this note.
 - Acquisition is a separable entry path: `fetch` fills Q and P JSONL from
   arXiv, while a researcher can supply records with `id`, `title`, and
   `abstract`, plus an optional full-text path. `sources` enriches records
-  through a source cache. The current visible acquisition example is arXiv
+  through a source cache. The current visible acquisition example is arXiv.
+  Snapshot validation checks required fields, but `body` currently reads
+  the optional `text` path without checking that it stays within the
+  campaign. A public bring-your-own-corpus path needs containment and
+  resolved-content checks before reading full text
   ([corpus.py](../pathfinder/corpus.py#L87),
   [corpus.py](../pathfinder/corpus.py#L118),
+  [corpus.py](../pathfinder/corpus.py#L128),
   [README.md](../README.md#L1328)).
 - The model-free stub is a useful first-run mechanism, but the example
   campaign defaults to Claude and the reader must select the stub manually.
   Outputs and run records live under the campaign root. A bundled workflow
-  should offer an explicit dry run before live provider dispatch
+  should offer an explicit setup check before live provider dispatch. Stub
+  results validate wiring and artifacts, not the scientific result. The
+  onboarding example then needs a separate, bounded live run with a stated
+  route and resource limit
   ([campaign.example.json](../campaign.example.json),
   [README.md](../README.md#L1192),
   [config.py](../pathfinder/config.py#L31)).
@@ -283,11 +303,16 @@ workflow's use, not evidence that its scientific conclusion is correct.
 
 The shared ledger supports cooperative discovery and cross-checking. It does
 not make two peers independent corroborators: both see the evolving record
-and can anchor on the same early idea. Current composable mode already offers
-separate research branches, frozen evidence bundles, and a later joint thread
-that treats branch results as claims to assess
+and can anchor on the same early idea. Current composable mode offers
+separate branch thread directories, frozen evidence bundles, and a later
+joint thread that treats branch results as claims to assess. Branches share
+the campaign root and source cache, so these are separate output lanes,
+not enforced blind assessments. Scientific corroboration by independent
+branches would need frozen common inputs, scoped reads, and separate
+writable state until the joint review
 ([README.md](../README.md#L496),
-[composable.py](../pathfinder/composable.py#L224)). A future workflow should
+[composable.py](../pathfinder/composable.py#L10),
+[transport.py](../pathfinder/transport.py#L197)). A future workflow should
 choose deliberately between early sharing and independent work followed by
 comparison. It may use both in sequence. This distinction is consistent with
 published multi-model debate work that reports echo-chamber effects; the
@@ -314,9 +339,12 @@ executable transitions, with proofs that sequence numbers advance, entries
 are never changed by an append, reads return a prefix-consistent view, and
 readiness becomes stale after the relevant new entry. TLA+ could model two
 or more peers interleaving reads, appends, and ready reports with a verifier
-review, interruptions, and resume. It should check that the runner never
-closes a round on stale readiness, loses a committed entry, or mistakes a
-retried append for a new finding. The model must state whether a retry has
+review, interruptions, and resume. It should distinguish closure when every
+peer has acknowledged the current ledger from allowance-exhausted
+advancement with incomplete readiness. It should check that a closure
+reported as fully ready has no stale acknowledgements, that committed
+entries survive the modeled crash, and that a retried append is handled
+according to its declared identity. The model must state whether a retry has
 an idempotency key and what counts as a committed append; current JSONL
 behaviour should not silently answer those design questions.
 
@@ -410,14 +438,19 @@ the bundled workflows, alongside any effect of persona on agent behaviour.
 ### Run records and replay
 
 The existing run record hashes the loaded engine, declared deployment
-files and extensions, configuration, prompts, styles, corpora, and ranking
-weights. It refuses an unaccepted change on resume and links each receipt to
-a run ID. The transport retains raw event evidence and hashes its journal
+files and extensions, configuration, prompts, styles, Q/P JSONL snapshots,
+declared edge lists, and ranking weights. It refuses an unaccepted change
+on resume and links each receipt to a run ID. The transport retains raw event
+evidence and hashes its journal
 ([provenance.py](../pathfinder/provenance.py#L110),
 [provenance.py](../pathfinder/provenance.py#L172),
 [transport.py](../pathfinder/transport.py#L394),
 [provider_evidence.py](../pathfinder/provider_evidence.py#L102)). This is a
-strong foundation for tracing a present campaign. It does not yet define
+useful foundation for tracing declared campaign inputs. It does not hash
+the bytes of full-text files referenced by `text` paths in JSONL rows, so
+changing one of those files can leave the execution identity unchanged
+([corpus.py](../pathfinder/corpus.py#L128),
+[provenance.py](../pathfinder/provenance.py#L118)). It does not yet define
 the language-level identity of a selected assessment, a recorded human
 choice, or a cross-campaign replay. Some deployment tests use `replay` for
 read-only loading and inspection of recorded outcomes, which is a useful
@@ -431,25 +464,33 @@ effects and decisions
 1. Work one tiny nested-qaf case through the language: exact selected
    assessment identity, frozen text passed to the next scan, named join
    evidence, recorded human cut, and resume immediately after that cut.
+   Define the cut's candidate snapshot, choices, decision authority, record,
+   and resumed behaviour.
 2. State a provider capability contract separately from routing. Decide
    which context and filesystem guarantees the runner can enforce across
    subscription CLIs, API calls, and local harnesses. Keep cooperative peers
    distinct from independent duplicate assessments, and define how the
-   latter are compared and resolved.
-3. Define the first bundled workflow and a model-free first run using a
-   separate campaign directory. Keep both supplied JSONL and optional
-   acquisition in view; decide which leads onboarding.
+   latter are compared and resolved. For the first workflow, list each
+   stage's needs for tools, scoped files, context size, structured output,
+   and usage counters, then show which routes satisfy them or degrade.
+3. Define the first bundled workflow's question, paper or other unit scope,
+   output artifact, review rubric, and success example. Offer a model-free
+   setup check in a separate campaign directory, then a bounded live run.
+   Keep both supplied JSONL and optional acquisition in view; decide which
+   leads onboarding. Contain and hash referenced full-text inputs.
 4. Define the portable run record across workflow steps, including the
    distinction between resume, replay, and a fresh run. Reuse current
    provenance and event-journal ideas where they meet those semantics.
+   State which sources, backend events, and decisions an exported result
+   can substantiate, and which scientific claims remain judgements.
 5. Design the public repository boundary around core semantics, runner,
    adapters, bundled workflows, and examples. Keep current experiment and
    operator records as historical evidence rather than assuming they ship
    in that repository.
 6. Treat a shared ledger as an explicit workflow choice. Preserve attributed
    objections and corrections, and distinguish cooperative agreement from
-   independent corroboration. Specify when isolated branches join and what
-   evidence each claim brings to the joint review.
+   independent corroboration. Specify each branch's read and write scopes,
+   when branches join, and what evidence each claim brings to joint review.
 7. Use ledger interaction as an early Lean and TLA+ design trial. Define
    append and read semantics, acknowledgement and review barriers,
    interruption, retry, and durability before selecting the storage format.
