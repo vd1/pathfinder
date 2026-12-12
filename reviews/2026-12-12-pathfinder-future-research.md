@@ -116,3 +116,31 @@ reviewers judged it sound for continued planning. The first bundled workflow,
 route capability contract, human gates, and export evidence statement remain
 open design decisions. The reviews did not verify software behaviour or a
 scientific result.
+
+## Scientific-purpose addendum
+
+The user clarified the research goal after the three-perspective review:
+Pathfinder progressively filters combinations of corpus items toward
+falsifiable, triable hypotheses; human researchers check the outputs; some
+quantum-computing hypotheses may later be tested in simulation or on
+hardware. The note gained `## Scientific purpose and evidence` in commit
+`79d8929e8635523c5058be8a0a10e4c099c1e0ab`, tree
+`ba300a9f00ef45a45b6b564f932473cf937fa3f9`.
+
+### Focused review prompt
+
+> Read-only focused review of the currently uncommitted new `## Scientific purpose and evidence` section in `/Users/ww/src/pathfinder/notes/pathfinder-future-research.md` (inspect `git diff` or lines near top). User frames Pathfinder as progressively costly filtering of corpus combinations toward falsifiable, triable hypotheses, with human checks and possible simulation/hardware experiments; distinguishes scientific validity from significance. Check that the new section faithfully captures that intent, avoids overstating what one experiment proves, and fits the language sketch. Do not edit, commit, or run model/network calls. Return <=200 words with any concrete correction and verdict. Follow AGENTS.md/Shipshape opening as applicable; planning-only review.
+
+### Focused review report and disposition
+
+> Captain review verdict: The new section faithfully captures progressive, cost-aware narrowing from corpus combinations (including sparse graphs) toward specific triable hypotheses, human review, and possible simulation or hardware trials. It correctly treats a single experimental result as conditional support or challenge, and separates observed effect from scientific significance. One concrete correction: “selection rule ... belong in the run record” blurs the sketch’s description/policy/run-record split. Put the selection rule in the description (or policy for execution details); record the candidate snapshot, applied decision, cost, and intervention in the run record. No other science-framing blocker. Read-only review; no edits or model/network calls.
+
+The note now assigns the selection rule to the workflow, execution details
+to policy, and observed candidates, decision, cost, and intervention to the
+run record. The reviewer inspected the correction and replied:
+
+> Captain review: Confirmed in the file. This resolves my sole finding: the workflow owns the selection rule, policy its execution details, and the run record the observed decision and evidence.
+
+The new section has one focused review. The original three-perspective
+review applies to commit `c55231b`; its findings and dispositions remain
+recorded above. No code or scientific result was tested by this addendum.
