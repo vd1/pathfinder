@@ -137,6 +137,22 @@ a development method, portable development practices, and a document
 composition capability. A project may use more than one layer, but their
 commit, review, and outbound rules must have clear precedence.
 
+One such shared practice should counter agents' tendency to preserve every
+implemented behaviour. In an experimental project, existing code is not by
+itself a compatibility promise. A development agent should identify actual
+external users, deployed workflows, published interfaces, and valuable
+stored data before treating a change as constrained. When none depends on an
+old interface, improve the design, update its callers and tests, and remove
+the old path. A compatibility shim needs a named consumer, purpose, and
+removal condition; an obsolete test is not evidence that the old behaviour
+must survive. Each project should state its current maturity and concrete
+obligations in its local development brief. Trading and Pathfinder are at
+early stages; ship has accumulated data worth keeping but few external users.
+Preserving or migrating that data need not preserve ship's current APIs or
+file layout. The compatibility policy should become stricter when real users,
+durable formats, or deployments create obligations, and that transition
+should be deliberate rather than inferred from the age of the code.
+
 A candidate path is: work through tiny concrete language examples; define a
 small typed execution core; model temporal runner behaviour where retries,
 human gates, budgets, or concurrency matter; test provider and filesystem
@@ -530,4 +546,7 @@ effects and decisions
 8. Catalogue cross-project practices before adopting a development method
    for the new repository. Maintain reusable procedures once, install
    versioned copies deliberately, and keep project authority and domain
-   contracts local.
+   contracts local. Include an explicit maturity and compatibility policy:
+   name real consumers and valuable data, default to replacing obsolete
+   interfaces during early development, and require a purpose and removal
+   condition for any shim.
